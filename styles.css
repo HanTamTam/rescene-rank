@@ -1912,6 +1912,14 @@ body[data-wc-round="2"] .battle-cover-wrap {
   color: var(--text-muted);
 }
 
+.footer-links {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
 .dm-feedback-btn {
   display: inline-flex;
   align-items: center;
@@ -1932,6 +1940,29 @@ body[data-wc-round="2"] .battle-cover-wrap {
 .dm-feedback-btn:hover {
   background: #fff;
   border-color: var(--accent-rose);
+  transform: translateY(-1px);
+}
+
+.sister-app-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 15px;
+  border-radius: var(--radius-pill);
+  background: rgba(244, 232, 255, 0.72);
+  border: 1px solid rgba(186, 154, 232, 0.45);
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-decoration: none;
+  transition: background 0.2s, border-color 0.2s, color 0.2s, transform 0.18s;
+}
+
+.sister-app-link:hover {
+  background: #fff;
+  border-color: var(--accent-lavender);
+  color: var(--text-primary);
   transform: translateY(-1px);
 }
 
