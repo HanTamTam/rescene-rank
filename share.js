@@ -346,48 +346,15 @@
     },
 
     /**
-     * 1) X(트위터) 공유 (모달 없이 깔끔하게)
-     * - 모바일: OS 공유 시트에 PNG + 트윗 문구 + 곡별 공유 링크(/r/{id}.html) 첨부
-     * - PC: PNG 이미지 클립보드 복사 + 자동 저장 후 x.com/intent/tweet 바로 오픈
+     * 1) X(트위터) 공유
+     * - macOS AirDrop/OS 공유 시트 팝업 없이 즉시 X 작성창(intent/tweet) 오픈!
+     * - 월드컵은 곡별 공유 링크(/r/{songId}.html)가 포함되어 1등 곡 앨범 커버 카드가 자동 노출됨
      */
-    async shareToX(resultContext, showToast) {
+    shareToX(resultContext) {
       const shareUrl = getShareUrl(resultContext);
       const tweetText = `${buildShareText(resultContext)}\n${shareUrl}`;
       const intentUrl = `https://x.com/intent/tweet?text=${encodeURIComponent(tweetText)}`;
-
-      try {
-        const dataUrl = await generateResultPng(resultContext);
-        const filename = `RESCENE_${resultContext.mode}_${Date.now()}.png`;
-        const pngFile = dataUrlToFile(dataUrl, filename);
-
-        if (canNativeShareFile(pngFile)) {
-          try {
-            await navigator.share({
-              files: [pngFile],
-              title: 'RESCENE(리센느) SCENT RANK',
-              text: tweetText,
-            });
-            return;
-          } catch (shareErr) {
-            if (shareErr && shareErr.name === 'AbortError') return;
-          }
-        }
-
-        const imgCopied = await copyImageBlobToClipboard(pngFile);
-        triggerDownload(dataUrl, filename);
-        window.open(intentUrl, '_blank', 'noopener,noreferrer');
-
-        if (typeof showToast === 'function') {
-          showToast(
-            imgCopied
-              ? '결과 이미지가 복사 & 저장되었습니다! 열린 X 작성창에서 Cmd+V / Ctrl+V로 붙여넣어 보세요.'
-              : '결과 이미지가 저장되었습니다! 열린 X 작성창에 이미지를 첨부해 보세요.'
-          );
-        }
-      } catch (err) {
-        console.error(err);
-        window.open(intentUrl, '_blank', 'noopener,noreferrer');
-      }
+      window.open(intentUrl, '_blank', 'noopener,noreferrer');
     },
 
     /**
