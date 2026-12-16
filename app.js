@@ -916,6 +916,7 @@
                 src="${escapeHtml(coverUrl)}"
                 alt="${escapeHtml(song.title)} 앨범 커버"
                 loading="lazy"
+                decoding="async"
                 onerror="this.onerror=null;this.src='watermark.png';"
               />
               <div class="rank-song-info">
@@ -1063,6 +1064,7 @@
                 src="${escapeHtml(coverUrl)}"
                 alt="${escapeHtml(song.title)} 앨범 커버"
                 loading="lazy"
+                decoding="async"
                 onerror="this.onerror=null;this.src='watermark.png';"
               />
               <div class="rank-song-info">
@@ -1111,6 +1113,7 @@
                 src="${escapeHtml(coverUrl)}"
                 alt="${escapeHtml(song.title)} 앨범 커버"
                 loading="lazy"
+                decoding="async"
                 onerror="this.onerror=null;this.src='watermark.png';"
               />
               <div class="rank-song-info">
