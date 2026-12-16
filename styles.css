@@ -1884,12 +1884,98 @@ body[data-wc-round="2"] .battle-cover-wrap {
   font-size: 0.88rem;
 }
 
-/* ==================== Footer ==================== */
+/* ==================== Sister App Banner & Footer ==================== */
+.sister-banner-wrap {
+  position: relative;
+  z-index: 2;
+  max-width: 960px;
+  margin: 0 auto 14px;
+  padding: 0 16px;
+}
+
+.vote-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 16px 20px;
+  border-radius: var(--radius-lg);
+  text-decoration: none;
+  background: linear-gradient(135deg, rgba(255, 224, 244, 0.78), rgba(232, 220, 255, 0.8) 55%, rgba(255, 255, 255, 0.86));
+  border: 1.5px solid rgba(236, 128, 198, 0.44);
+  box-shadow: 0 10px 28px rgba(154, 108, 186, 0.14);
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.vote-banner:hover {
+  transform: translateY(-2px);
+  border-color: var(--accent-rose);
+  box-shadow: 0 14px 32px rgba(236, 104, 184, 0.22);
+}
+
+.vote-banner-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.vote-banner-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.35rem;
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid rgba(236, 128, 198, 0.36);
+  box-shadow: 0 4px 12px rgba(154, 108, 186, 0.14);
+  flex-shrink: 0;
+}
+
+.vote-banner-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.vote-banner-kicker {
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  color: #a82e7b;
+}
+
+.vote-banner-title {
+  font-size: 0.98rem;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.vote-banner-sub {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+
+.vote-banner-cta {
+  flex-shrink: 0;
+  padding: 9px 15px;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(135deg, #f274c2, #9b7bf0);
+  color: #ffffff;
+  font-size: 0.8rem;
+  font-weight: 800;
+  white-space: nowrap;
+  box-shadow: 0 6px 16px rgba(196, 108, 212, 0.26);
+}
+
 .site-footer {
   position: relative;
   z-index: 2;
   max-width: 960px;
-  margin: 10px auto 34px;
+  margin: 0 auto 34px;
   padding: 0 16px;
 }
 
@@ -1912,14 +1998,6 @@ body[data-wc-round="2"] .battle-cover-wrap {
   color: var(--text-muted);
 }
 
-.footer-links {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
 .dm-feedback-btn {
   display: inline-flex;
   align-items: center;
@@ -1940,29 +2018,6 @@ body[data-wc-round="2"] .battle-cover-wrap {
 .dm-feedback-btn:hover {
   background: #fff;
   border-color: var(--accent-rose);
-  transform: translateY(-1px);
-}
-
-.sister-app-link {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 10px 15px;
-  border-radius: var(--radius-pill);
-  background: rgba(244, 232, 255, 0.72);
-  border: 1px solid rgba(186, 154, 232, 0.45);
-  color: var(--text-secondary);
-  font-size: 0.8rem;
-  font-weight: 700;
-  text-decoration: none;
-  transition: background 0.2s, border-color 0.2s, color 0.2s, transform 0.18s;
-}
-
-.sister-app-link:hover {
-  background: #fff;
-  border-color: var(--accent-lavender);
-  color: var(--text-primary);
   transform: translateY(-1px);
 }
 
@@ -2473,6 +2528,30 @@ body[data-wc-round="2"] .battle-cover-wrap {
 
   .share-mini-bar {
     width: 54px;
+  }
+
+  .vote-banner {
+    padding: 14px 14px;
+    gap: 10px;
+  }
+
+  .vote-banner-icon {
+    width: 38px;
+    height: 38px;
+    font-size: 1.15rem;
+  }
+
+  .vote-banner-title {
+    font-size: 0.9rem;
+  }
+
+  .vote-banner-sub {
+    font-size: 0.72rem;
+  }
+
+  .vote-banner-cta {
+    padding: 8px 11px;
+    font-size: 0.74rem;
   }
 }
 
