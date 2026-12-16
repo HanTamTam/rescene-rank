@@ -742,6 +742,7 @@ window.SONGS = [
     releaseYear: '2026',
     tag: '제나 Feat.',
     category: 'ost',
+    preferYoutube: true, // Apple Music 30초 미리듣기 대신 유튜브 2:14 제나 브릿지 파트로 재생
     previewUrl: 'https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview221/v4/f7/5a/9b/f75a9b2c-90af-d938-494f-0dc9b8d055ad/mzaf_10217175356386237156.plus.aac.p.m4a',
     youtubeId: 'HZsx0aqg5uo',
     highlightStart: 134, // 2:14 제나 브릿지 파트 ('그저 짧은 우연이었지만~')
@@ -785,6 +786,7 @@ window.SONGS = [
     releaseYear: '2026',
     tag: '미나미 Feat.',
     category: 'ost',
+    preferYoutube: true, // Apple Music 30초 미리듣기는 로꼬 랩 구간이라 유튜브 1:18 미나미 후렴으로 재생
     previewUrl: 'https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview211/v4/f7/8f/0a/f78f0aa9-5545-33ab-d2ea-519a9242d44d/mzaf_3400037319271326531.plus.aac.p.m4a',
     youtubeId: 'Mx481RQ2VAw',
     highlightStart: 78, // 1:18 미나미 후렴 파트 ('숨 쉬잖아 같은 하늘 아래~ 타 타 타')
