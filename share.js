@@ -297,10 +297,44 @@
     return `✨ 나의 리센느(RESCENE) 최애곡 랭킹 1위는 「${top.title}」 (${top.album}) 🫧\n당신의 최애 리센느 곡은 무엇인가요?\n\n👉 나도 해보기: ${siteUrl}\n#RESCENE #리센느 #리마인 #리센느최애곡랭킹\n제작: X ${handle}`;
   }
 
+  function dataUrlToFile(dataUrl, filename) {
+    try {
+      const parts = dataUrl.split(',');
+      const mimeMatch = parts[0].match(/:(.*?);/);
+      const mime = (mimeMatch && mimeMatch[1]) || 'image/png';
+      const binStr = atob(parts[1]);
+      const len = binStr.length;
+      const bytes = new Uint8Array(len);
+      for (let i = 0; i < len; i += 1) {
+        bytes[i] = binStr.charCodeAt(i);
+      }
+      return new File([bytes], filename, { type: mime });
+    } catch (err) {
+      return null;
+    }
+  }
+
+  function canNativeShareFile(file) {
+    if (!file || typeof navigator === 'undefined' || !navigator.share || !navigator.canShare) {
+      return false;
+    }
+    try {
+      return navigator.canShare({ files: [file] });
+    } catch (err) {
+      return false;
+    }
+  }
+
+  let lastGeneratedSharePayload = null;
+
   const ShareService = {
     async saveResultImage(resultContext, { showModalAlways = false, showInstagramBtn = false, modalTitle, modalDesc } = {}) {
       const dataUrl = await generateResultPng(resultContext);
       const filename = `RESCENE_${resultContext.mode}_${Date.now()}.png`;
+      const pngFile = dataUrlToFile(dataUrl, filename);
+      const caption = buildInstagramCaption(resultContext);
+      lastGeneratedSharePayload = { file: pngFile, caption, dataUrl, filename };
+
       triggerDownload(dataUrl, filename);
 
       if (showModalAlways || isInAppOrMobileWebView()) {
@@ -310,18 +344,41 @@
             modalDesc ||
             '자동 저장이 되지 않는 인앱 브라우저에서는 아래 이미지를 길게 눌러 앨범에 저장해 주세요.',
           showInstagramBtn,
+          canNativeShare: canNativeShareFile(pngFile),
         });
       }
 
       return dataUrl;
     },
 
-    openImageModal(dataUrl, { title, desc, showInstagramBtn }) {
+    async triggerNativeImageShare(showToast) {
+      if (!lastGeneratedSharePayload || !lastGeneratedSharePayload.file) return false;
+      const { file, caption } = lastGeneratedSharePayload;
+      if (!canNativeShareFile(file)) return false;
+
+      try {
+        await navigator.share({
+          files: [file],
+          title: 'RESCENE(리센느) SCENT RANK',
+          text: caption,
+        });
+        return true;
+      } catch (err) {
+        if (err && err.name === 'AbortError') return true;
+        if (typeof showToast === 'function') {
+          showToast('이미지를 길게 눌러 저장한 뒤 인스타그램에 올려주세요.');
+        }
+        return false;
+      }
+    },
+
+    openImageModal(dataUrl, { title, desc, showInstagramBtn, canNativeShare = false }) {
       const modal = document.getElementById('image-modal');
       const img = document.getElementById('modal-preview-img');
       const titleEl = document.getElementById('image-modal-title');
       const descEl = document.getElementById('image-modal-desc');
       const igBtn = document.getElementById('btn-open-instagram');
+      const nativeShareBtn = document.getElementById('btn-native-share-img');
 
       if (!modal || !img) return;
       img.src = dataUrl;
@@ -329,6 +386,9 @@
       if (descEl) descEl.textContent = desc || '';
       if (igBtn) {
         igBtn.classList.toggle('hidden', !showInstagramBtn);
+      }
+      if (nativeShareBtn) {
+        nativeShareBtn.classList.toggle('hidden', !canNativeShare);
       }
       modal.classList.remove('hidden');
     },
@@ -349,20 +409,47 @@
     },
 
     /**
-     * 2) 인스타그램 공유 (PNG 즉시 저장 + @계정핸들 캡션 복사 + 인스타 열기 안내)
+     * 2) 인스타그램 공유
+     * - 모바일(iOS Safari / Android Chrome 등 Web Share Level 2 지원): PNG 이미지 파일 + 추천 캡션을 공유 시트에 바로 첨부!
+     * - 데스크톱 / 파일 공유 미지원 웹뷰: PNG 즉시 저장 + 캡션 복사 + 이미지 미리보기 모달(원클릭 재공유/인스타 열기) 제공
      */
     async shareToInstagram(resultContext, showToast) {
       const caption = buildInstagramCaption(resultContext);
       const copied = await copyTextToClipboard(caption);
 
       try {
-        await this.saveResultImage(resultContext, {
-          showModalAlways: true,
+        const dataUrl = await generateResultPng(resultContext);
+        const filename = `RESCENE_${resultContext.mode}_${Date.now()}.png`;
+        const pngFile = dataUrlToFile(dataUrl, filename);
+        lastGeneratedSharePayload = { file: pngFile, caption, dataUrl, filename };
+
+        // 모바일 등 OS 공유 시트에 PNG 이미지 파일 직접 첨부가 가능한 경우 즉시 실행
+        if (canNativeShareFile(pngFile)) {
+          try {
+            await navigator.share({
+              files: [pngFile],
+              title: 'RESCENE(리센느) SCENT RANK',
+              text: caption,
+            });
+            if (typeof showToast === 'function' && copied) {
+              showToast('추천 캡션도 클립보드에 복사되었습니다! 인스타에서 바로 붙여넣기 해보세요.');
+            }
+            return;
+          } catch (shareErr) {
+            if (shareErr && shareErr.name === 'AbortError') return;
+            // NotAllowedError(비동기 지연 등) 시 아래 모달의 [📤 이미지 바로 보내기] 버튼으로 자연 폴백
+          }
+        }
+
+        // 데스크톱 또는 파일 공유 미지원 환경: PNG 자동 저장 + 모달 안내
+        triggerDownload(dataUrl, filename);
+        this.openImageModal(dataUrl, {
+          title: '인스타그램 공유 준비 완료',
+          desc: copied
+            ? '결과 이미지 저장과 추천 캡션 복사가 완료되었습니다! 모바일에서는 아래 버튼으로 인스타에 이미지를 바로 보내거나, 이미지를 길게 눌러 저장해 주세요.'
+            : '결과 이미지가 생성되었습니다! 아래 버튼으로 이미지를 보내거나 길게 눌러 저장한 뒤 인스타그램에 공유해 보세요.',
           showInstagramBtn: true,
-          modalTitle: '인스타그램 공유 준비 완료',
-          modalDesc: copied
-            ? '결과 이미지 저장과 추천 캡션 복사가 완료되었습니다! 아래 이미지를 길게 눌러 저장하거나 바로 인스타그램을 열어 붙여넣어 보세요.'
-            : '결과 이미지가 생성되었습니다! 아래 이미지를 길게 눌러 저장한 뒤 인스타그램에 공유해 보세요.',
+          canNativeShare: canNativeShareFile(pngFile),
         });
       } catch (err) {
         console.error(err);
@@ -371,7 +458,7 @@
       if (typeof showToast === 'function') {
         showToast(
           copied
-            ? '결과 이미지 저장 & 추천 캡션 복사 완료! 인스타그램을 열어 공유해 보세요.'
+            ? '결과 이미지 저장 & 추천 캡션 복사 완료! 인스타그램에 공유해 보세요.'
             : '결과 이미지가 저장되었습니다. 인스타그램에 공유해 보세요!'
         );
       }

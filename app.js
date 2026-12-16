@@ -1263,7 +1263,13 @@
       else startSorter();
     });
 
-    // 이미지 미리보기 모달 닫기
+    // 이미지 미리보기 모달 내 네이티브 이미지 공유 & 닫기
+    const nativeShareImgBtn = document.getElementById('btn-native-share-img');
+    if (nativeShareImgBtn) {
+      nativeShareImgBtn.addEventListener('click', () => {
+        window.ShareService.triggerNativeImageShare(showToast);
+      });
+    }
     const closeModal = () => window.ShareService.closeImageModal();
     document.getElementById('btn-close-image-modal').addEventListener('click', closeModal);
     document.getElementById('btn-close-modal-bottom').addEventListener('click', closeModal);
