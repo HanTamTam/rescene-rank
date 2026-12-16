@@ -396,6 +396,8 @@
               title: shareTitle,
               description: shareDesc,
               imageUrl: cardImageUrl,
+              imageWidth: isWorldcup ? 1200 : 600,
+              imageHeight: isWorldcup ? 630 : 600,
               link: {
                 mobileWebUrl: normalizedHome,
                 webUrl: normalizedHome,
