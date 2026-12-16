@@ -1,14 +1,20 @@
 /**
- * YouTube IFrame Player API 기반 하이라이트 미리듣기 컨트롤러
- * - 지정된 highlightStart ~ highlightDuration(기본 25초) 구간만 재생
- * - 다른 곡 재생 / 카드 선택 / 화면 전환 시 자동 정지
- * - youtubeId 미입력 또는 외부 임베드 제한(onError) 발생 시 에러 노출 없이
- *   '유튜브에서 듣기' 링크로 자동 전환 신호 전달
+ * 하이라이트 미리듣기 컨트롤러
+ * 1순위: 공식 Apple Music 30초 미리듣기 음원(song.previewUrl) -> 광고 0%, 실섭 HTTPS/모바일 웹뷰 즉시 재생
+ * 2순위: previewUrl이 없거나 로드 실패 시 YouTube IFrame Player API(song.youtubeId) 폴백
+ * 3순위: YouTube 임베드 제한(onError) 등 발생 시 에러 없이 '유튜브에서 듣기 ↗' 링크로 자동 전환
  */
 
 (function () {
   class HighlightPlayer {
     constructor() {
+      // 1순위: HTML5 Audio (광고 없음, 모바일 웹뷰 즉각 반응)
+      this.audio = new Audio();
+      this.audio.preload = 'none';
+      this.audio.setAttribute('playsinline', '');
+      this.activeEngine = null; // 'audio' | 'youtube' | null
+
+      // 2순위: YouTube IFrame Player API
       this.apiReady = false;
       this.apiLoading = false;
       this.player = null;
@@ -19,10 +25,42 @@
       this.isPlaying = false;
       this.timerId = null;
       this.playStartedAt = 0;
-      this.durationSec = 25;
+      this.durationSec = 30;
 
+      this.failedAudioIds = new Set();
       this.failedSongIds = new Set();
       this.listeners = new Set();
+
+      this._bindAudioEvents();
+    }
+
+    _bindAudioEvents() {
+      this.audio.addEventListener('playing', () => {
+        if (this.activeEngine !== 'audio' || !this.currentSong) return;
+        this.isPlaying = true;
+        const dur = Number.isFinite(this.audio.duration) && this.audio.duration > 0
+          ? Math.ceil(this.audio.duration)
+          : 30;
+        this.durationSec = dur;
+        this._startAudioCountdown();
+      });
+
+      this.audio.addEventListener('ended', () => {
+        if (this.activeEngine !== 'audio') return;
+        this.stop();
+      });
+
+      this.audio.addEventListener('error', () => {
+        if (this.activeEngine !== 'audio' || !this.currentSong) return;
+        const failedSong = this.currentSong;
+        this.failedAudioIds.add(failedSong.id);
+        this._clearTimer();
+        this.activeEngine = null;
+        this.isPlaying = false;
+        this.currentSong = null;
+        // 오디오 실패 시 YouTube IFrame으로 자연 폴백
+        this._playViaYoutube(failedSong);
+      });
     }
 
     subscribe(listener) {
@@ -40,6 +78,11 @@
       });
     }
 
+    hasValidPreviewUrl(song) {
+      if (!song || !song.previewUrl) return false;
+      return String(song.previewUrl).trim().startsWith('http') && !this.failedAudioIds.has(song.id);
+    }
+
     hasValidYoutubeId(song) {
       if (!song || !song.youtubeId) return false;
       const trimmed = String(song.youtubeId).trim();
@@ -54,6 +97,88 @@
       return this.isPlaying && this.currentSong ? this.currentSong.id : null;
     }
 
+    _clearTimer() {
+      if (this.timerId) {
+        clearInterval(this.timerId);
+        this.timerId = null;
+      }
+    }
+
+    // ==================== Engine 1: Ad-Free HTML5 Audio ====================
+    _playViaAudio(song) {
+      this.activeEngine = 'audio';
+      this.currentSong = song;
+      this.isPlaying = true;
+      this.durationSec = 30;
+
+      this._emit({
+        type: 'loading',
+        songId: song.id,
+        remainingSec: 30,
+      });
+
+      try {
+        this.audio.pause();
+        this.audio.src = String(song.previewUrl).trim();
+        this.audio.currentTime = 0;
+        const playPromise = this.audio.play();
+        if (playPromise && typeof playPromise.catch === 'function') {
+          playPromise.catch(() => {
+            if (this.currentSong && this.currentSong.id === song.id && this.activeEngine === 'audio') {
+              this.failedAudioIds.add(song.id);
+              this.activeEngine = null;
+              this.isPlaying = false;
+              this.currentSong = null;
+              this._playViaYoutube(song);
+            }
+          });
+        }
+      } catch (err) {
+        this.failedAudioIds.add(song.id);
+        this.activeEngine = null;
+        this.isPlaying = false;
+        this.currentSong = null;
+        this._playViaYoutube(song);
+      }
+    }
+
+    _startAudioCountdown() {
+      this._clearTimer();
+      if (!this.currentSong || this.activeEngine !== 'audio') return;
+
+      const song = this.currentSong;
+      const getRemaining = () => {
+        const dur = Number.isFinite(this.audio.duration) && this.audio.duration > 0
+          ? this.audio.duration
+          : this.durationSec;
+        return Math.max(0, Math.ceil(dur - (this.audio.currentTime || 0)));
+      };
+
+      this._emit({
+        type: 'playing',
+        songId: song.id,
+        remainingSec: getRemaining(),
+      });
+
+      this.timerId = setInterval(() => {
+        if (!this.currentSong || this.currentSong.id !== song.id || this.activeEngine !== 'audio') {
+          this._clearTimer();
+          return;
+        }
+        const rem = getRemaining();
+        if (this.audio.ended) {
+          this.stop();
+        } else {
+          this._emit({
+            type: 'tick',
+            songId: song.id,
+            remainingSec: rem,
+          });
+        }
+      }, 400);
+    }
+
+    // ==================== Engine 2: YouTube IFrame Fallback ====================
     _ensureYouTubeApi() {
       if (window.YT && window.YT.Player) {
         this.apiReady = true;
@@ -108,20 +233,20 @@
               if (this.pendingSong) {
                 const song = this.pendingSong;
                 this.pendingSong = null;
-                this._loadAndPlay(song);
+                this._loadAndPlayYt(song);
               }
             },
             onStateChange: (event) => {
-              if (!this.currentSong) return;
+              if (!this.currentSong || this.activeEngine !== 'youtube') return;
               if (event.data === window.YT.PlayerState.PLAYING) {
                 this.isPlaying = true;
-                this._startCountdown();
+                this._startYtCountdown();
               } else if (event.data === window.YT.PlayerState.ENDED) {
                 this.stop();
               }
             },
             onError: () => {
-              if (this.currentSong) {
+              if (this.currentSong && this.activeEngine === 'youtube') {
                 this._markSongFallback(this.currentSong);
               }
             },
@@ -135,28 +260,9 @@
       }
     }
 
-    _markSongFallback(song) {
-      this.failedSongIds.add(song.id);
+    _startYtCountdown() {
       this._clearTimer();
-      this.isPlaying = false;
-      this.currentSong = null;
-      this._emit({
-        type: 'fallback',
-        songId: song.id,
-        song,
-      });
-    }
-
-    _clearTimer() {
-      if (this.timerId) {
-        clearInterval(this.timerId);
-        this.timerId = null;
-      }
-    }
-
-    _startCountdown() {
-      this._clearTimer();
-      if (!this.currentSong) return;
+      if (!this.currentSong || this.activeEngine !== 'youtube') return;
 
       const song = this.currentSong;
       const startSec = Math.max(0, Number(song.highlightStart) || 0);
@@ -171,7 +277,7 @@
       });
 
       this.timerId = setInterval(() => {
-        if (!this.currentSong || this.currentSong.id !== song.id) {
+        if (!this.currentSong || this.currentSong.id !== song.id || this.activeEngine !== 'youtube') {
           this._clearTimer();
           return;
         }
@@ -197,7 +303,7 @@
       }, 450);
     }
 
-    _loadAndPlay(song) {
+    _loadAndPlayYt(song) {
       if (!this.player || !this.playerReady) {
         this.pendingSong = song;
         return;
@@ -205,6 +311,7 @@
 
       const startSeconds = Math.max(0, Number(song.highlightStart) || 0);
       const duration = Math.max(5, Number(song.highlightDuration) || 25);
+      this.activeEngine = 'youtube';
       this.currentSong = song;
       this.isPlaying = true;
       this.durationSec = duration;
@@ -221,36 +328,21 @@
           startSeconds,
           endSeconds: startSeconds + duration,
         });
-        // 일부 모바일 웹뷰에서 onStateChange 지연 대비 카운트다운 시작
-        this._startCountdown();
+        this._startYtCountdown();
       } catch (err) {
         this._markSongFallback(song);
       }
     }
 
-    /**
-     * 하이라이트 토글 재생
-     * - 반환값: 'stopped' | 'playing' | 'fallback'
-     */
-    toggle(song) {
-      if (!song) return 'stopped';
-
-      // 이미 재생 중인 곡이면 정지
-      if (this.currentSong && this.currentSong.id === song.id && this.isPlaying) {
-        this.stop();
-        return 'stopped';
-      }
-
-      // 기존 곡 정지
-      this.stop();
-
-      // youtubeId 미설정 또는 임베드 제한 기록이 있는 경우 유튜브 링크로 전환
+    _playViaYoutube(song) {
       if (!this.hasValidYoutubeId(song)) {
         this._markSongFallback(song);
         return 'fallback';
       }
 
+      this.activeEngine = 'youtube';
       this.currentSong = song;
+
       if (!this.apiReady) {
         this.pendingSong = song;
         this._emit({
@@ -263,10 +355,43 @@
         this.pendingSong = song;
         this._initPlayerIfNeeded();
       } else {
-        this._loadAndPlay(song);
+        this._loadAndPlayYt(song);
+      }
+      return 'playing';
+    }
+
+    _markSongFallback(song) {
+      this.failedSongIds.add(song.id);
+      this._clearTimer();
+      this.activeEngine = null;
+      this.isPlaying = false;
+      this.currentSong = null;
+      this._emit({
+        type: 'fallback',
+        songId: song.id,
+        song,
+      });
+    }
+
+    // ==================== Public Controls ====================
+    toggle(song) {
+      if (!song) return 'stopped';
+
+      if (this.currentSong && this.currentSong.id === song.id && this.isPlaying) {
+        this.stop();
+        return 'stopped';
       }
 
-      return 'playing';
+      this.stop();
+
+      // 1순위: 광고 없는 공식 미리듣기 음원 (Apple Music .m4a)
+      if (this.hasValidPreviewUrl(song)) {
+        this._playViaAudio(song);
+        return 'playing';
+      }
+
+      // 2순위: YouTube IFrame Player (예: 유튜브 전용 음원 '우리는 해')
+      return this._playViaYoutube(song);
     }
 
     stop() {
@@ -275,6 +400,14 @@
       this.pendingSong = null;
       this.isPlaying = false;
       this.currentSong = null;
+      this.activeEngine = null;
+
+      try {
+        this.audio.pause();
+        this.audio.currentTime = 0;
+      } catch (err) {
+        // ignore
+      }
 
       if (this.player && this.playerReady && typeof this.player.stopVideo === 'function') {
         try {

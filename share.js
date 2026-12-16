@@ -180,9 +180,28 @@
       const modeBadgeText = `최애곡 랭킹 만들기 (${resultContext.rankedList.length}곡)`;
       const topEntries = resultContext.rankedList.slice(0, 10);
       const listHtml = topEntries
-        .map((entry) => {
+        .map((entry, idx) => {
           const rankLabel = entry.isTied ? `공동 ${entry.rank}위` : `${entry.rank}위`;
           const rowCover = window.SongLinks.getCoverUrl(entry.song);
+          const rowTheme = window.SongLinks.getAlbumTheme(entry.song.album);
+
+          // 1등은 왕관 + 큰 앨범 자켓 + 골드-핑크 스포트라이트 행으로 확 도드라지게 강조
+          if (idx === 0) {
+            return `
+              <div class="poster-row is-rank-1">
+                <div class="poster-row-left">
+                  <span class="poster-rank-crown">👑 1위</span>
+                  <img class="poster-row-cover-lg" src="${escapeHtml(rowCover)}" alt="" crossorigin="anonymous" />
+                  <div class="poster-rank1-meta">
+                    <span class="poster-title-lg">${escapeHtml(entry.song.title)}</span>
+                    <span class="poster-album-lg">${escapeHtml(entry.song.album)} · ${escapeHtml(rowTheme.scentKo)}</span>
+                  </div>
+                </div>
+                <span class="poster-no1-tag">MY #1</span>
+              </div>
+            `;
+          }
+
           return `
             <div class="poster-row">
               <div class="poster-row-left">
