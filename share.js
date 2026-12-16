@@ -1,0 +1,396 @@
+/**
+ * 멀티 플랫폼 바이럴 공유 & 결과 이미지(PNG, html2canvas) 생성 모듈
+ * - 결과 이미지 하단에 세련된 워터마크 (Made by X @gongmayhyup) 자동 포함
+ * - X(트위터) 공유: intent/tweet으로 결과, #RESCENE #리센느, 앱 URL, 제작: @gongmayhyup 자동 입력
+ * - 인스타그램 공유: PNG 즉시 저장 + @gongmayhyup 포함 추천 캡션 클립보드 복사 + 인스타 열기 안내
+ * - 결과 링크 복사: 결과 문구와 링크를 클립보드에 즉시 복사 (어느 채팅방에나 붙여넣기 가능)
+ */
+
+(function () {
+  function getConfig() {
+    return window.APP_CONFIG || {};
+  }
+
+  function getSiteUrl() {
+    const cfg = getConfig();
+    if (cfg.siteUrl && cfg.siteUrl.trim()) return cfg.siteUrl.trim();
+    try {
+      const u = new URL(window.location.href);
+      u.hash = '';
+      u.search = '';
+      return u.toString();
+    } catch (err) {
+      return window.location.href.split('#')[0].split('?')[0];
+    }
+  }
+
+  function getCreatorHandle() {
+    const cfg = getConfig();
+    return (cfg.creatorXHandle && cfg.creatorXHandle.trim()) || '@계정핸들';
+  }
+
+  function getCreatorXUrl() {
+    const cfg = getConfig();
+    if (cfg.creatorXUrl && cfg.creatorXUrl.trim()) return cfg.creatorXUrl.trim();
+    const clean = getCreatorHandle().replace(/^@/, '');
+    return `https://x.com/${clean}`;
+  }
+
+  function isInAppOrMobileWebView() {
+    const ua = navigator.userAgent || '';
+    return /KAKAOTALK|Instagram|Twitter|FBAN|FBAV|Line|NAVER|wv/i.test(ua);
+  }
+
+  function escapeHtml(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  async function copyTextToClipboard(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch (err) {
+        // fallback below
+      }
+    }
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.left = '-9999px';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      return ok;
+    } catch (err) {
+      return false;
+    }
+  }
+
+  function formatToday() {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    return `${y}.${m}.${d}`;
+  }
+
+  async function waitForImages(container) {
+    const imgs = Array.from(container.querySelectorAll('img'));
+    await Promise.all(
+      imgs.map(
+        (img) =>
+          new Promise((resolve) => {
+            if (img.complete && img.naturalWidth > 0) {
+              resolve();
+              return;
+            }
+            const done = () => resolve();
+            img.addEventListener('load', done, { once: true });
+            img.addEventListener('error', () => {
+              // 외부 커버 로드 실패 시 워터마크 엠블럼으로 안전 폴백
+              if (img.getAttribute('src') !== 'watermark.png') {
+                img.src = 'watermark.png';
+              } else {
+                done();
+              }
+            }, { once: true });
+            setTimeout(done, 4000);
+          })
+      )
+    );
+  }
+
+  /**
+   * html2canvas용 결과 포스터 / 월드컵 단원증 DOM 렌더링 후 PNG Data URL 생성
+   */
+  async function generateResultPng(resultContext) {
+    const root = document.getElementById('share-poster-root');
+    if (!root) throw new Error('share-poster-root not found');
+
+    const creatorHandle = getCreatorHandle();
+    const topSong = resultContext.topSong;
+    const theme = window.SongLinks.getAlbumTheme(topSong.album);
+    const coverUrl = window.SongLinks.getCoverUrl(topSong);
+    const isWorldcup = resultContext.mode === 'worldcup';
+
+    if (isWorldcup) {
+      const wc = resultContext.worldcup;
+      const danName = window.SongLinks.getDanName(topSong);
+      const serialCode = `NO.${new Date().getFullYear()}-${String(topSong.id || 'REMINE').slice(0, 8).toUpperCase()}`;
+
+      root.innerHTML = `
+        <div class="member-card-poster" id="export-poster-node">
+          <div class="member-card-header">
+            <div class="member-card-kicker">REMINE UNOFFICIAL MEMBER CARD</div>
+            <div class="member-card-serial">${escapeHtml(serialCode)}</div>
+          </div>
+
+          <div class="member-card-body" style="border-color: ${theme.badgeBorder};">
+            <div class="member-card-cover-box" style="border-color: ${theme.primary};">
+              <img class="member-card-cover-img" src="${escapeHtml(coverUrl)}" alt="" crossorigin="anonymous" />
+            </div>
+            <div class="member-card-info">
+              <h3 class="member-card-dan-title">${escapeHtml(danName)} 단원증</h3>
+              <p class="member-card-meme-line">당신은 ${escapeHtml(danName)} 이네요~!</p>
+              <div class="member-card-meta-grid">
+                <div class="member-card-meta-row">
+                  <span class="member-card-meta-key">최애곡</span>
+                  <span class="member-card-meta-val">${escapeHtml(topSong.title)}</span>
+                </div>
+                <div class="member-card-meta-row">
+                  <span class="member-card-meta-key">앨범·향</span>
+                  <span class="member-card-meta-val">${escapeHtml(theme.shortLabel)} · ${escapeHtml(theme.scentKo)}</span>
+                </div>
+                <div class="member-card-meta-row">
+                  <span class="member-card-meta-key">종목</span>
+                  <span class="member-card-meta-val">리센느 ${wc.bracketSize}강 최애곡 월드컵 1위</span>
+                </div>
+                <div class="member-card-meta-row">
+                  <span class="member-card-meta-key">발급일</span>
+                  <span class="member-card-meta-val">${formatToday()}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="member-card-stamp-bar">
+            <span>✦ 100% 비공식 · 자칭 ${escapeHtml(danName)} ✦</span>
+            <span>#RESCENE #리센느</span>
+          </div>
+
+          <div class="poster-footer">
+            <span>RESCENE · SCENT RANK</span>
+            <span class="poster-watermark">
+              <img class="poster-watermark-img" src="watermark.png" alt="" crossorigin="anonymous" />
+              <span>Made by X ${escapeHtml(creatorHandle)}</span>
+            </span>
+          </div>
+        </div>
+      `;
+    } else {
+      const modeBadgeText = `최애곡 랭킹 만들기 (${resultContext.rankedList.length}곡)`;
+      const topEntries = resultContext.rankedList.slice(0, 10);
+      const listHtml = topEntries
+        .map((entry) => {
+          const rankLabel = entry.isTied ? `공동 ${entry.rank}위` : `${entry.rank}위`;
+          const rowCover = window.SongLinks.getCoverUrl(entry.song);
+          return `
+            <div class="poster-row">
+              <div class="poster-row-left">
+                <span class="poster-rank">${escapeHtml(rankLabel)}</span>
+                <img class="poster-row-cover" src="${escapeHtml(rowCover)}" alt="" crossorigin="anonymous" />
+                <span class="poster-title">${escapeHtml(entry.song.title)}</span>
+              </div>
+              <span class="poster-album">${escapeHtml(entry.song.album)}</span>
+            </div>
+          `;
+        })
+        .join('');
+
+      root.innerHTML = `
+        <div class="export-poster" id="export-poster-node">
+          <div class="poster-top">
+            <div class="poster-brand">RESCENE · SCENT RANK</div>
+            <div class="poster-mode-tag">${escapeHtml(modeBadgeText)}</div>
+          </div>
+          <div class="poster-list">${listHtml}</div>
+          ${resultContext.rankedList.length > 10 ? `<div class="poster-mist-note">🫧 리센느 노래에 하위권은 없습니다… 11위 이하는 다 명곡이라 향기 속으로 생략 ✨</div>` : ''}
+          <div class="poster-footer">
+            <span>${formatToday()} · #RESCENE #리센느</span>
+            <span class="poster-watermark">
+              <img class="poster-watermark-img" src="watermark.png" alt="" crossorigin="anonymous" />
+              <span>Made by X ${escapeHtml(creatorHandle)}</span>
+            </span>
+          </div>
+        </div>
+      `;
+    }
+
+    const node = document.getElementById('export-poster-node');
+    if (typeof window.html2canvas !== 'function') {
+      throw new Error('html2canvas 라이브러리를 불러오지 못했습니다.');
+    }
+
+    await waitForImages(node);
+
+    const canvas = await window.html2canvas(node, {
+      scale: 2,
+      backgroundColor: '#f6e8f8',
+      useCORS: true,
+      allowTaint: false,
+      logging: false,
+    });
+
+    return canvas.toDataURL('image/png');
+  }
+
+  function triggerDownload(dataUrl, filename) {
+    try {
+      const a = document.createElement('a');
+      a.href = dataUrl;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      return true;
+    } catch (err) {
+      return false;
+    }
+  }
+
+  function buildShareText(resultContext) {
+    const handle = getCreatorHandle();
+    const top = resultContext.topSong;
+
+    if (resultContext.mode === 'sorter') {
+      const top3 = resultContext.rankedList
+        .slice(0, 3)
+        .map((r) => `${r.rank}위 ${r.song.title}`)
+        .join(' / ');
+      return `🫧 내 리센느(RESCENE) 최애곡 랭킹 1위는 「${top.title}」!\nTOP 3: ${top3}\n\n#RESCENE #리센느 #리마인\n제작: ${handle}`;
+    }
+
+    const wc = resultContext.worldcup;
+    const danName = window.SongLinks.getDanName(top);
+    return `🪪 리센느(RESCENE) ${wc.bracketSize}강 최애곡 월드컵\n「${danName}」 비공식 단원증 발급 완료~! ✨\n당신은 ${danName} 이네요~!\n\n#RESCENE #리센느 #리마인 #${danName}\n제작: ${handle}`;
+  }
+
+  function buildInstagramCaption(resultContext) {
+    const handle = getCreatorHandle();
+    const top = resultContext.topSong;
+    const siteUrl = getSiteUrl();
+
+    if (resultContext.mode === 'worldcup') {
+      const wc = resultContext.worldcup;
+      const danName = window.SongLinks.getDanName(top);
+      return `🪪 리센느(RESCENE) ${wc.bracketSize}강 최애곡 월드컵\n「${danName}」 비공식 단원증 발급 완료~! 🫧\n당신은 ${danName} 이네요~! (${top.title})\n\n👉 나도 해보기: ${siteUrl}\n#RESCENE #리센느 #리마인 #${danName} #리센느최애곡월드컵\n제작: X ${handle}`;
+    }
+
+    return `✨ 나의 리센느(RESCENE) 최애곡 랭킹 1위는 「${top.title}」 (${top.album}) 🫧\n당신의 최애 리센느 곡은 무엇인가요?\n\n👉 나도 해보기: ${siteUrl}\n#RESCENE #리센느 #리마인 #리센느최애곡랭킹\n제작: X ${handle}`;
+  }
+
+  const ShareService = {
+    async saveResultImage(resultContext, { showModalAlways = false, showInstagramBtn = false, modalTitle, modalDesc } = {}) {
+      const dataUrl = await generateResultPng(resultContext);
+      const filename = `RESCENE_${resultContext.mode}_${Date.now()}.png`;
+      triggerDownload(dataUrl, filename);
+
+      if (showModalAlways || isInAppOrMobileWebView()) {
+        this.openImageModal(dataUrl, {
+          title: modalTitle || '결과 이미지가 준비되었습니다',
+          desc:
+            modalDesc ||
+            '자동 저장이 되지 않는 인앱 브라우저에서는 아래 이미지를 길게 눌러 앨범에 저장해 주세요.',
+          showInstagramBtn,
+        });
+      }
+
+      return dataUrl;
+    },
+
+    openImageModal(dataUrl, { title, desc, showInstagramBtn }) {
+      const modal = document.getElementById('image-modal');
+      const img = document.getElementById('modal-preview-img');
+      const titleEl = document.getElementById('image-modal-title');
+      const descEl = document.getElementById('image-modal-desc');
+      const igBtn = document.getElementById('btn-open-instagram');
+
+      if (!modal || !img) return;
+      img.src = dataUrl;
+      if (titleEl) titleEl.textContent = title || '결과 이미지 저장';
+      if (descEl) descEl.textContent = desc || '';
+      if (igBtn) {
+        igBtn.classList.toggle('hidden', !showInstagramBtn);
+      }
+      modal.classList.remove('hidden');
+    },
+
+    closeImageModal() {
+      const modal = document.getElementById('image-modal');
+      if (modal) modal.classList.add('hidden');
+    },
+
+    /**
+     * 1) X(트위터) 공유
+     */
+    shareToX(resultContext) {
+      const siteUrl = getSiteUrl();
+      const text = `${buildShareText(resultContext)}\n${siteUrl}`;
+      const intentUrl = `https://x.com/intent/tweet?text=${encodeURIComponent(text)}`;
+      window.open(intentUrl, '_blank', 'noopener,noreferrer');
+    },
+
+    /**
+     * 2) 인스타그램 공유 (PNG 즉시 저장 + @계정핸들 캡션 복사 + 인스타 열기 안내)
+     */
+    async shareToInstagram(resultContext, showToast) {
+      const caption = buildInstagramCaption(resultContext);
+      const copied = await copyTextToClipboard(caption);
+
+      try {
+        await this.saveResultImage(resultContext, {
+          showModalAlways: true,
+          showInstagramBtn: true,
+          modalTitle: '인스타그램 공유 준비 완료',
+          modalDesc: copied
+            ? '결과 이미지 저장과 추천 캡션 복사가 완료되었습니다! 아래 이미지를 길게 눌러 저장하거나 바로 인스타그램을 열어 붙여넣어 보세요.'
+            : '결과 이미지가 생성되었습니다! 아래 이미지를 길게 눌러 저장한 뒤 인스타그램에 공유해 보세요.',
+        });
+      } catch (err) {
+        console.error(err);
+      }
+
+      if (typeof showToast === 'function') {
+        showToast(
+          copied
+            ? '결과 이미지 저장 & 추천 캡션 복사 완료! 인스타그램을 열어 공유해 보세요.'
+            : '결과 이미지가 저장되었습니다. 인스타그램에 공유해 보세요!'
+        );
+      }
+    },
+
+    /**
+     * 3) 결과 링크 + 문구 복사 (채팅방·SNS 어디든 붙여넣기 공유)
+     */
+    async shareByLink(resultContext, showToast) {
+      const siteUrl = getSiteUrl();
+      const sharePayload = `${buildShareText(resultContext)}\n\n👉 나도 해보기: ${siteUrl}`;
+      const copied = await copyTextToClipboard(sharePayload);
+
+      if (copied) {
+        if (typeof showToast === 'function') {
+          showToast('결과 문구와 링크가 복사되었습니다! 원하는 곳에 붙여넣어 공유해 보세요.');
+        }
+        return;
+      }
+
+      if (navigator.share) {
+        try {
+          await navigator.share({
+            title: 'RESCENE(리센느) SCENT RANK',
+            text: buildShareText(resultContext),
+            url: siteUrl,
+          });
+          return;
+        } catch (err) {
+          if (err && err.name === 'AbortError') return;
+        }
+      }
+
+      if (typeof showToast === 'function') {
+        showToast('브라우저에서 클립보드 복사가 제한되었습니다. 주소창 링크를 직접 공유해 주세요.');
+      }
+    },
+  };
+
+  window.ShareService = ShareService;
+})();
