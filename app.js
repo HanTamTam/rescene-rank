@@ -166,7 +166,11 @@
       el.classList.toggle('active', key === nextView);
     });
 
-    if (nextView !== 'shared' && window.location.search && window.location.search.includes('top=')) {
+    if (
+      nextView !== 'shared' &&
+      window.location.search &&
+      (window.location.search.includes('top=') || window.location.search.includes('wc='))
+    ) {
       try {
         window.history.replaceState({}, '', window.location.pathname);
       } catch (err) {
@@ -1503,18 +1507,146 @@
     switchView('shared');
   }
 
+  function renderSharedWorldcupView(song, bracketSize) {
+    const container = document.getElementById('shared-rank-container');
+    if (!container || !song) return;
+
+    const theme = window.SongLinks.getAlbumTheme(song.album);
+    const coverUrl = window.SongLinks.getCoverUrl(song);
+    const danName = window.SongLinks.getDanName(song);
+    const melonUrl = window.SongLinks.getMelonUrl(song);
+    const spotifyUrl = window.SongLinks.getSpotifyUrl(song);
+    const youtubeUrl = window.SongLinks.getYoutubeUrl(song);
+    const isFallback = window.highlightPlayer.isFallback(song);
+
+    updateAmbientOrbs(theme.primary, theme.secondary);
+
+    const previewBtnHtml = isFallback
+      ? `
+        <a
+          class="card-action-btn btn-preview yt-fallback"
+          data-action="yt-fallback"
+          data-song-id="${escapeHtml(song.id)}"
+          href="${escapeHtml(youtubeUrl)}"
+          target="_blank"
+          rel="noopener noreferrer"
+        >▶ 유튜브에서 듣기 ↗</a>
+      `
+      : `
+        <button
+          type="button"
+          class="card-action-btn btn-preview"
+          data-action="preview"
+          data-song-id="${escapeHtml(song.id)}"
+          id="btn-shared-wc-preview"
+        >▶ 우승곡 하이라이트 미리듣기</button>
+      `;
+
+    container.innerHTML = `
+      <div class="shared-rank-card glass-panel" style="text-align:center;">
+        <div class="shared-rank-header">
+          <span class="hero-eyebrow">SHARED MEMBER CARD · 친구가 발급받은 비공식 단원증</span>
+        </div>
+
+        <div class="result-cover-wrap">
+          <img
+            class="result-cover-img"
+            src="${escapeHtml(coverUrl)}"
+            alt="${escapeHtml(song.title)} 앨범 커버"
+            onerror="this.onerror=null;this.src='watermark.png';"
+          />
+        </div>
+
+        <h2 class="result-hero-title result-dan-headline">
+          친구는 <span class="result-dan-name">${escapeHtml(danName)}</span> 이네요~! ✨
+        </h2>
+        <p class="result-dan-sub">
+          리센느 ${escapeHtml(bracketSize)}강 최애곡 월드컵 1위 · <strong>${escapeHtml(song.title)}</strong>
+        </p>
+
+        <div class="result-hero-meta">
+          ${renderAlbumBadge(song)}
+          <span>${escapeHtml(theme.scent)} (${escapeHtml(theme.scentKo)}) · ${escapeHtml(song.releaseYear)}</span>
+        </div>
+
+        <div class="hero-cta-row">
+          <a class="streaming-cta cta-melon" href="${escapeHtml(melonUrl)}" target="_blank" rel="noopener noreferrer">
+            <span>멜론에서 듣기 ↗</span>
+          </a>
+          <a class="streaming-cta cta-spotify" href="${escapeHtml(spotifyUrl)}" target="_blank" rel="noopener noreferrer">
+            <span>스포티파이에서 듣기 ↗</span>
+          </a>
+        </div>
+
+        <div class="hero-preview-wrap">${previewBtnHtml}</div>
+
+        <div class="shared-cta-box">
+          <div class="shared-cta-grid">
+            <button type="button" class="primary-btn btn-alt full-width" id="btn-shared-wc-start">
+              <span>🏆 나도 최애곡 월드컵 해보기</span>
+              <span class="btn-arrow" aria-hidden="true">→</span>
+            </button>
+            <button type="button" class="primary-btn full-width" id="btn-shared-wc-sorter">
+              <span>🫧 최애곡 랭킹 만들기</span>
+              <span class="btn-arrow" aria-hidden="true">→</span>
+            </button>
+          </div>
+          <button type="button" class="secondary-btn full-width" id="btn-shared-wc-home">
+            <span>홈 화면으로 이동 (곡 필터 설정하기)</span>
+          </button>
+        </div>
+      </div>
+    `;
+
+    const previewBtn = container.querySelector('#btn-shared-wc-preview');
+    if (previewBtn) {
+      previewBtn.addEventListener('click', () => {
+        const res = window.highlightPlayer.toggle(song);
+        if (res === 'fallback') {
+          replacePreviewWithYoutubeLink(previewBtn, song);
+          showToast('유튜브에서 듣기 링크로 전환되었습니다. 버튼을 다시 눌러 유튜브에서 들어보세요.');
+        }
+      });
+    }
+
+    const startWcBtn = container.querySelector('#btn-shared-wc-start');
+    if (startWcBtn) startWcBtn.addEventListener('click', () => startWorldCup());
+    const startSorterBtn = container.querySelector('#btn-shared-wc-sorter');
+    if (startSorterBtn) startSorterBtn.addEventListener('click', () => startSorter());
+    const goHomeBtn = container.querySelector('#btn-shared-wc-home');
+    if (goHomeBtn) {
+      goHomeBtn.addEventListener('click', () => {
+        updateAmbientOrbs('#ff9eda', '#cab4ff');
+        switchView('home');
+      });
+    }
+
+    switchView('shared');
+  }
+
   function checkSharedRankFromUrl() {
     try {
       const params = new URLSearchParams(window.location.search);
       const topParam = params.get('top');
-      if (!topParam) return false;
-      const entries = window.ShareService.decodeTopRanking(topParam);
-      if (entries.length > 0) {
-        renderSharedRankView(entries);
-        return true;
+      if (topParam) {
+        const entries = window.ShareService.decodeTopRanking(topParam);
+        if (entries.length > 0) {
+          renderSharedRankView(entries);
+          return true;
+        }
+      }
+
+      const wcId = params.get('wc');
+      if (wcId && Array.isArray(window.SONGS)) {
+        const song = window.SONGS.find((s) => s.id === wcId);
+        if (song) {
+          const bracket = Number(params.get('b')) === 16 ? 16 : 32;
+          renderSharedWorldcupView(song, bracket);
+          return true;
+        }
       }
     } catch (err) {
-      console.warn('공유 랭킹 파라미터 해석 실패:', err);
+      console.warn('공유 결과 파라미터 해석 실패:', err);
     }
     return false;
   }

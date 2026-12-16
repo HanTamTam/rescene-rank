@@ -545,27 +545,29 @@
     },
 
     /**
-     * 2) 카카오톡 공유 (Kakao JS SDK — 전용 1200x630 카드 + [TOP 10 보기/나도 해보기] + [제작자 X ↗])
+     * 2) 카카오톡 공유 (Kakao JS SDK — 전용 1200x630 카드 + [나도 해보기] + [결과화면 보기])
      */
     async shareToKakao(resultContext, showToast) {
       const cfg = getConfig();
       const homeUrl = getSiteUrl();
       const normalizedHome = homeUrl.endsWith('/') ? homeUrl : `${homeUrl}/`;
-      // 카카오 정책상 등록 도메인(https://hantamtam.github.io) 외부 도메인 버튼은 차단될 수 있어
-      // 동일 도메인 리다이렉트 페이지(/x.html -> https://x.com/gongmayhyup) 사용
-      const creatorRedirectUrl = `${normalizedHome}x.html`;
       const top = resultContext.topSong;
       const isWorldcup = resultContext.mode === 'worldcup';
       const danName = window.SongLinks.getDanName(top);
       const topParam = !isWorldcup ? encodeTopRanking(resultContext.rankedList) : '';
-      const landingUrl = !isWorldcup && topParam ? `${normalizedHome}?top=${topParam}` : normalizedHome;
+      const bracketSize = isWorldcup && resultContext.worldcup ? resultContext.worldcup.bracketSize : 32;
+      const resultViewUrl = isWorldcup
+        ? `${normalizedHome}?wc=${encodeURIComponent(top.id)}&b=${bracketSize}`
+        : topParam
+          ? `${normalizedHome}?top=${topParam}`
+          : normalizedHome;
 
       const shareTitle = isWorldcup
         ? `🪪 당신은 「${danName}」 이네요~!`
         : `👑 내 리센느 최애곡 랭킹 1위: 「${top.title}」`;
       const shareDesc = isWorldcup
-        ? `리센느 ${resultContext.worldcup.bracketSize}강 최애곡 월드컵 1위 「${top.title}」! 나도 비공식 단원증 발급받아 보기`
-        : `TOP 5: ${resultContext.rankedList.slice(0, 5).map((r) => `${r.rank}위 ${r.song.title}`).join(' · ')} — 눌러서 TOP 10 전체 보기!`;
+        ? `리센느 ${bracketSize}강 최애곡 월드컵 1위 「${top.title}」! 나도 비공식 단원증 발급받아 보기`
+        : `TOP 5: ${resultContext.rankedList.slice(0, 5).map((r) => `${r.rank}위 ${r.song.title}`).join(' · ')} — 결과화면에서 TOP 10 확인!`;
 
       if (cfg.kakaoJsKey && cfg.kakaoJsKey.trim() && window.Kakao) {
         try {
@@ -585,23 +587,23 @@
               imageWidth: 1200,
               imageHeight: 630,
               link: {
-                mobileWebUrl: landingUrl,
-                webUrl: landingUrl,
+                mobileWebUrl: resultViewUrl,
+                webUrl: resultViewUrl,
               },
             },
             buttons: [
               {
-                title: isWorldcup ? '나도 해보기' : 'TOP 10 보기 · 나도 하기',
+                title: '나도 해보기',
                 link: {
-                  mobileWebUrl: landingUrl,
-                  webUrl: landingUrl,
+                  mobileWebUrl: normalizedHome,
+                  webUrl: normalizedHome,
                 },
               },
               {
-                title: '제작자 X ↗',
+                title: '결과화면 보기',
                 link: {
-                  mobileWebUrl: creatorRedirectUrl,
-                  webUrl: creatorRedirectUrl,
+                  mobileWebUrl: resultViewUrl,
+                  webUrl: resultViewUrl,
                 },
               },
             ],
