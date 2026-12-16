@@ -1283,6 +1283,14 @@
       roundBanner.addEventListener('click', hideRoundBanner);
     }
 
+    // 유튜브 미니 플레이어 닫기 버튼
+    const ytCloseBtn = document.getElementById('btn-yt-dock-close');
+    if (ytCloseBtn) {
+      ytCloseBtn.addEventListener('click', () => {
+        window.highlightPlayer.stop();
+      });
+    }
+
     // 플레이어 상태 구독
     window.highlightPlayer.subscribe(syncPlayerUi);
   }

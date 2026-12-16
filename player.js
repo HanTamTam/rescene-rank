@@ -210,6 +210,23 @@
       document.head.appendChild(script);
     }
 
+    _showYoutubeDock(song) {
+      const dock = document.getElementById('yt-mini-dock');
+      const titleEl = document.getElementById('yt-dock-title');
+      if (titleEl && song) {
+        const startSec = Math.max(0, Number(song.highlightStart) || 0);
+        const mm = Math.floor(startSec / 60);
+        const ss = String(startSec % 60).padStart(2, '0');
+        titleEl.textContent = `${song.title} (${mm}:${ss}~)`;
+      }
+      if (dock) dock.classList.add('visible');
+    }
+
+    _hideYoutubeDock() {
+      const dock = document.getElementById('yt-mini-dock');
+      if (dock) dock.classList.remove('visible');
+    }
+
     _initPlayerIfNeeded() {
       if (this.player || !this.apiReady) return;
       const host = document.getElementById('yt-player-host');
@@ -217,11 +234,11 @@
 
       try {
         this.player = new window.YT.Player('yt-player-host', {
-          height: '2',
-          width: '2',
+          height: '186',
+          width: '332',
           playerVars: {
-            autoplay: 0,
-            controls: 0,
+            autoplay: 1,
+            controls: 1,
             rel: 0,
             modestbranding: 1,
             playsinline: 1,
@@ -326,6 +343,7 @@
       this.currentSong = song;
       this.isPlaying = true;
       this.durationSec = duration;
+      this._showYoutubeDock(song);
 
       this._emit({
         type: 'loading',
@@ -353,6 +371,7 @@
 
       this.activeEngine = 'youtube';
       this.currentSong = song;
+      this._showYoutubeDock(song);
 
       if (!this.apiReady) {
         this.pendingSong = song;
@@ -374,6 +393,7 @@
     _markSongFallback(song) {
       this.failedSongIds.add(song.id);
       this._clearTimer();
+      this._hideYoutubeDock();
       this.activeEngine = null;
       this.isPlaying = false;
       this.currentSong = null;
@@ -409,6 +429,7 @@
     stop() {
       const prevSongId = this.currentSong ? this.currentSong.id : null;
       this._clearTimer();
+      this._hideYoutubeDock();
       this.pendingSong = null;
       this.isPlaying = false;
       this.currentSong = null;
