@@ -28,14 +28,19 @@
 
   /**
    * 공유용 링크 반환
-   * - 월드컵: 곡별 OG 카드 페이지 (/r/{songId}.html) -> 1등 곡 앨범 이미지 카드 노출 + 클릭 시 홈 리다이렉트
-   * - 최애곡 랭킹: 홈 화면 루트 URL
+   * - 월드컵: 곡별 단원증 OG 카드 페이지 (/r/{songId}.html) -> 1등 곡 단원증 카드 노출 + 클릭 시 홈 리다이렉트
+   * - 최애곡 랭킹: 곡별 1위 랭킹 OG 카드 페이지 (/s/{songId}.html) -> 1위 곡 랭킹 카드 노출 + 클릭 시 홈 리다이렉트
    */
   function getShareUrl(resultContext) {
     const base = getSiteUrl();
-    if (resultContext && resultContext.mode === 'worldcup' && resultContext.topSong) {
+    if (resultContext && resultContext.topSong) {
       const normalized = base.endsWith('/') ? base : `${base}/`;
-      return `${normalized}r/${encodeURIComponent(resultContext.topSong.id)}.html`;
+      if (resultContext.mode === 'worldcup') {
+        return `${normalized}r/${encodeURIComponent(resultContext.topSong.id)}.html`;
+      }
+      if (resultContext.mode === 'sorter') {
+        return `${normalized}s/${encodeURIComponent(resultContext.topSong.id)}.html`;
+      }
     }
     return base;
   }
@@ -386,9 +391,7 @@
           }
           const cardImageUrl = isWorldcup
             ? `${normalizedHome}cards/${encodeURIComponent(top.id)}.jpg`
-            : coverUrl && coverUrl.startsWith('https://')
-              ? coverUrl
-              : new URL('kakao.png', homeUrl).href;
+            : `${normalizedHome}rank-cards/${encodeURIComponent(top.id)}.jpg`;
 
           window.Kakao.Share.sendDefault({
             objectType: 'feed',
@@ -396,8 +399,8 @@
               title: shareTitle,
               description: shareDesc,
               imageUrl: cardImageUrl,
-              imageWidth: isWorldcup ? 1200 : 600,
-              imageHeight: isWorldcup ? 630 : 600,
+              imageWidth: 1200,
+              imageHeight: 630,
               link: {
                 mobileWebUrl: normalizedHome,
                 webUrl: normalizedHome,
