@@ -495,6 +495,8 @@ body[data-wc-round="2"] .battle-cover-wrap {
   padding: 6px 14px;
   font-size: 0.8rem;
   font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
   transition: background 0.2s, border-color 0.2s;
 }
@@ -1127,6 +1129,8 @@ body[data-wc-round="2"] .battle-cover-wrap {
   background: var(--badge-bg, rgba(164, 134, 210, 0.16));
   border: 1px solid var(--badge-border, rgba(164, 134, 210, 0.35));
   color: var(--badge-text, var(--text-primary));
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .album-dot {
@@ -1748,7 +1752,10 @@ body[data-wc-round="2"] .battle-cover-wrap {
 /* Ranking Rows */
 .ranking-list-wrap {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
+  width: 100%;
+  min-width: 0;
 }
 
 .ranking-list-wrap.has-fade-tail {
@@ -1818,6 +1825,8 @@ body[data-wc-round="2"] .battle-cover-wrap {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  width: 100%;
+  min-width: 0;
   padding: 12px 14px;
   border-radius: var(--radius-md);
   background: rgba(255, 255, 255, 0.72);
@@ -1900,17 +1909,24 @@ body[data-wc-round="2"] .battle-cover-wrap {
   font-size: 0.94rem;
   font-weight: 700;
   color: var(--text-primary);
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.3;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
 .rank-song-sub {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin-top: 2px;
+  flex-wrap: wrap;
+  row-gap: 3px;
+  column-gap: 6px;
+  margin-top: 4px;
   font-size: 0.75rem;
   color: var(--text-muted);
+}
+
+.rank-song-sub > span {
+  white-space: nowrap;
 }
 
 .rank-row-right {
@@ -2762,6 +2778,37 @@ body[data-wc-round="2"] .battle-cover-wrap {
     padding: 16px 12px 32px;
   }
 
+  .header-inner {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+
+  .brand-serif {
+    font-size: 1.22rem;
+    letter-spacing: 0.06em;
+  }
+
+  .live-status-pill {
+    font-size: 0.66rem;
+    padding: 4px 8px;
+  }
+
+  .ghost-btn {
+    padding: 5px 10px;
+    font-size: 0.74rem;
+  }
+
+  .result-section {
+    padding: 18px 12px;
+    width: 100%;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .share-panel {
+    padding: 18px 14px;
+  }
+
   .hero-card {
     padding: 24px 16px 20px;
   }
@@ -2824,7 +2871,7 @@ body[data-wc-round="2"] .battle-cover-wrap {
   }
 
   .rank-row {
-    padding: 10px 9px;
+    padding: 10px 10px;
     gap: 8px;
   }
 
@@ -2832,21 +2879,66 @@ body[data-wc-round="2"] .battle-cover-wrap {
     gap: 8px;
   }
 
+  .rank-row-right {
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 5px;
+  }
+
   .rank-num-badge {
-    width: 28px;
-    height: 28px;
-    font-size: 0.8rem;
-    border-radius: 9px;
+    width: 26px;
+    height: 26px;
+    font-size: 0.78rem;
+    border-radius: 8px;
   }
 
   .rank-cover-img {
-    width: 38px;
-    height: 38px;
+    width: 40px;
+    height: 40px;
     border-radius: 9px;
   }
 
+  .rank-song-title {
+    font-size: 0.9rem;
+  }
+
+  .rank-row .album-badge {
+    font-size: 0.68rem;
+    padding: 2px 7px;
+    gap: 4px;
+  }
+
+  .rank-song-sub {
+    font-size: 0.72rem;
+  }
+
+  .delta-pill {
+    min-width: 34px;
+    padding: 2px 7px;
+    font-size: 0.7rem;
+  }
+
+  .mini-stream-group {
+    gap: 4px;
+  }
+
+  .mini-stream-btn {
+    width: 26px;
+    height: 26px;
+    border-radius: 7px;
+    font-size: 0.68rem;
+  }
+
   .stat-metric-col {
-    min-width: 64px;
+    min-width: 0;
+  }
+
+  .stat-main-val {
+    font-size: 0.8rem;
+  }
+
+  .stat-sub-val {
+    font-size: 0.68rem;
   }
 
   .share-mini-bar {
