@@ -2905,20 +2905,25 @@ body[data-wc-round="2"] .battle-cover-wrap {
   .brand-sub {
     display: none;
   }
-
-  .card-action-bar {
-    grid-template-columns: 1.25fr 0.85fr 0.95fr;
-    gap: 5px;
-  }
-
-  .card-action-btn {
-    font-size: 0.72rem;
-    padding: 8px 5px;
-  }
 }
 
-/* ==================== Mobile GPU / 60fps Scroll Optimization ==================== */
+/* ==================== Mobile GPU / 60fps Scroll Optimization & Mobile UX ==================== */
 @media (max-width: 760px), (hover: none) and (pointer: coarse) {
+  /* 모바일 대결 카드 미리듣기 바: 앱 이탈 방지 및 터치 편의성을 위해 멜론·스포티파이 숨기고 하이라이트만 전체 폭 노출 */
+  .card-action-bar {
+    grid-template-columns: 1fr;
+  }
+
+  .card-action-bar .btn-melon,
+  .card-action-bar .btn-spotify {
+    display: none !important;
+  }
+
+  .card-action-bar .btn-preview {
+    font-size: 0.84rem;
+    padding: 10px 12px;
+  }
+
   /* 배경 오로라·오브 무한 애니메이션 정지 (스크롤 중 GPU 프레임 드롭 방지) */
   .aurora-veil,
   .mist-orb {
