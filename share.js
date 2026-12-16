@@ -27,9 +27,48 @@
   }
 
   /**
+   * 랭킹 상위 10곡을 window.SONGS 인덱스 목록(?top=3,11,7,...)으로 초압축 인코딩
+   */
+  function encodeTopRanking(rankedList) {
+    if (!Array.isArray(rankedList) || !Array.isArray(window.SONGS)) return '';
+    const idxById = new Map();
+    window.SONGS.forEach((s, idx) => idxById.set(s.id, idx));
+    const indices = [];
+    for (let i = 0; i < Math.min(10, rankedList.length); i += 1) {
+      const song = rankedList[i] && rankedList[i].song;
+      if (song && idxById.has(song.id)) {
+        indices.push(idxById.get(song.id));
+      }
+    }
+    return indices.join(',');
+  }
+
+  /**
+   * ?top=3,11,7,... 쿼리를 [{ rank, song }, ...] 배열로 디코딩
+   */
+  function decodeTopRanking(topParam) {
+    if (!topParam || !Array.isArray(window.SONGS)) return [];
+    const seen = new Set();
+    const list = [];
+    String(topParam)
+      .split(',')
+      .slice(0, 10)
+      .forEach((raw) => {
+        const trimmed = raw.trim();
+        if (!/^\d+$/.test(trimmed)) return;
+        const idx = Number(trimmed);
+        if (idx >= 0 && idx < window.SONGS.length && !seen.has(idx)) {
+          seen.add(idx);
+          list.push({ rank: list.length + 1, song: window.SONGS[idx] });
+        }
+      });
+    return list;
+  }
+
+  /**
    * 공유용 링크 반환
    * - 월드컵: 곡별 단원증 OG 카드 페이지 (/r/{songId}.html) -> 1등 곡 단원증 카드 노출 + 클릭 시 홈 리다이렉트
-   * - 최애곡 랭킹: 곡별 1위 랭킹 OG 카드 페이지 (/s/{songId}.html) -> 1위 곡 랭킹 카드 노출 + 클릭 시 홈 리다이렉트
+   * - 최애곡 랭킹: 곡별 1위 랭킹 OG 카드 페이지 (/s/{songId}.html?top=...) -> 1위 카드 노출 + 클릭 시 친구 TOP 10 뷰어 오픈
    */
   function getShareUrl(resultContext) {
     const base = getSiteUrl();
@@ -39,10 +78,20 @@
         return `${normalized}r/${encodeURIComponent(resultContext.topSong.id)}.html`;
       }
       if (resultContext.mode === 'sorter') {
-        return `${normalized}s/${encodeURIComponent(resultContext.topSong.id)}.html`;
+        const topParam = encodeTopRanking(resultContext.rankedList);
+        const query = topParam ? `?top=${topParam}` : '';
+        return `${normalized}s/${encodeURIComponent(resultContext.topSong.id)}.html${query}`;
       }
     }
     return base;
+  }
+
+  /**
+   * 스마트폰(iOS / Android) 여부 엄격 판별 (macOS 데스크톱 AirDrop 팝업 차단)
+   */
+  function isMobileTouchDevice() {
+    if (typeof navigator === 'undefined') return false;
+    return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
   }
 
   function getCreatorHandle() {
@@ -330,11 +379,17 @@
     const top = resultContext.topSong;
 
     if (resultContext.mode === 'sorter') {
-      const top3 = resultContext.rankedList
-        .slice(0, 3)
-        .map((r) => `${r.rank}위 ${r.song.title}`)
-        .join(' / ');
-      return `🫧 내 리센느(RESCENE) 최애곡 랭킹 1위는 「${top.title}」!\nTOP 3: ${top3}\n\n#RESCENE #리센느 #리마인\n제작: ${handle}`;
+      const list = resultContext.rankedList || [];
+      const lines = [];
+      if (list[0]) lines.push(`🥇 1위 ${list[0].song.title}`);
+      if (list[1]) lines.push(`🥈 2위 ${list[1].song.title}`);
+      if (list[2]) lines.push(`🥉 3위 ${list[2].song.title}`);
+      const fourFive = [list[3] ? `4위 ${list[3].song.title}` : '', list[4] ? `5위 ${list[4].song.title}` : '']
+        .filter(Boolean)
+        .join(' · ');
+      if (fourFive) lines.push(fourFive);
+
+      return `🫧 내 리센느(RESCENE) 최애곡 랭킹 완성!\n${lines.join('\n')}\n\n👇 내 TOP 10 전체 보기 & 나도 해보기\n#RESCENE #리센느 #리마인\n제작: ${handle}`;
     }
 
     const wc = resultContext.worldcup;
@@ -342,18 +397,145 @@
     return `🪪 리센느(RESCENE) ${wc.bracketSize}강 최애곡 월드컵\n「${danName}」 비공식 단원증 발급 완료~! ✨\n당신은 ${danName} 이네요~!\n\n#RESCENE #리센느 #리마인 #${danName}\n제작: ${handle}`;
   }
 
+  // 결과 PNG 사전 생성 캐시 (iOS Safari 등에서 클릭 즉시 0ms로 navigator.share 제스처 유지)
+  const pngCache = {
+    context: null,
+    dataUrl: null,
+    file: null,
+    filename: null,
+    promise: null,
+  };
+
+  async function ensureCachedResultPng(resultContext) {
+    if (pngCache.context === resultContext && pngCache.dataUrl && pngCache.file) {
+      return {
+        dataUrl: pngCache.dataUrl,
+        file: pngCache.file,
+        filename: pngCache.filename,
+      };
+    }
+
+    if (pngCache.context === resultContext && pngCache.promise) {
+      return pngCache.promise;
+    }
+
+    const filename = `RESCENE_${resultContext.mode}_${Date.now()}.png`;
+    pngCache.context = resultContext;
+    pngCache.dataUrl = null;
+    pngCache.file = null;
+    pngCache.filename = filename;
+
+    pngCache.promise = generateResultPng(resultContext)
+      .then((dataUrl) => {
+        const file = dataUrlToFile(dataUrl, filename);
+        if (pngCache.context === resultContext) {
+          pngCache.dataUrl = dataUrl;
+          pngCache.file = file;
+          pngCache.filename = filename;
+        }
+        return { dataUrl, file, filename };
+      })
+      .catch((err) => {
+        if (pngCache.context === resultContext) {
+          pngCache.context = null;
+          pngCache.promise = null;
+        }
+        throw err;
+      });
+
+    return pngCache.promise;
+  }
+
   const ShareService = {
+    encodeTopRanking,
+    decodeTopRanking,
+    isMobileTouchDevice,
+
+    /**
+     * 결과 화면 진입 직후 백그라운드에서 PNG 이미지를 미리 생성해 캐시
+     */
+    prewarmResultImage(resultContext) {
+      if (!resultContext || !resultContext.topSong) return;
+      ensureCachedResultPng(resultContext).catch(() => {});
+    },
+
     async saveResultImage(resultContext) {
-      const dataUrl = await generateResultPng(resultContext);
-      const filename = `RESCENE_${resultContext.mode}_${Date.now()}.png`;
+      const { dataUrl, filename } = await ensureCachedResultPng(resultContext);
       triggerDownload(dataUrl, filename);
       return dataUrl;
     },
 
     /**
+     * 원탭 결과 이미지 직접 공유/복사
+     * - 모바일(iOS/Android): 갤러리 선택 없이 OS 공유 시트에 PNG 이미지 파일 + 문구 + 링크를 즉시 첨부 (웹뷰 제한 시 자동 저장+복사 폴백)
+     * - PC 데스크톱: AirDrop 창 없이 이미지를 클립보드에 즉시 복사 -> X·카톡 입력창에서 바로 Ctrl/Cmd+V 가능
+     */
+    async shareResultImageDirectly(resultContext, showToast) {
+      const shareUrl = getShareUrl(resultContext);
+      const shareText = buildShareText(resultContext);
+      const isMobile = isMobileTouchDevice();
+
+      // 캐시가 이미 준비되어 있으면 동기 턴에 가깝게 바로 꺼내 iOS user-activation 유지
+      const cachedReady =
+        pngCache.context === resultContext && pngCache.file && pngCache.dataUrl
+          ? { dataUrl: pngCache.dataUrl, file: pngCache.file, filename: pngCache.filename }
+          : null;
+
+      let asset;
+      try {
+        asset = cachedReady || (await ensureCachedResultPng(resultContext));
+      } catch (err) {
+        console.error('결과 PNG 생성 실패:', err);
+        if (typeof showToast === 'function') {
+          showToast('결과 이미지를 생성하지 못했습니다. 잠시 후 다시 시도해 주세요.');
+        }
+        return false;
+      }
+
+      // 1) 모바일: OS 네이티브 파일 공유 (X / 카톡 / 인스타 스토리로 바로 전송)
+      if (isMobile && canNativeShareFile(asset.file)) {
+        try {
+          await navigator.share({
+            files: [asset.file],
+            title: 'RESCENE(리센느) SCENT RANK',
+            text: `${shareText}\n${shareUrl}`,
+          });
+          return true;
+        } catch (err) {
+          if (err && err.name === 'AbortError') return false;
+          // 인앱 웹뷰(카톡·X 내장 브라우저 등)에서 파일 공유가 차단된 경우 저장+문구 복사 폴백
+          console.warn('모바일 네이티브 파일 공유 제한, 저장+복사로 폴백:', err);
+        }
+      }
+
+      // 2) PC 데스크톱: 클립보드에 PNG 이미지 바로 복사 (X·카톡에서 Ctrl/Cmd+V 한 번으로 첨부!)
+      if (!isMobile) {
+        const copiedImg = await copyImageBlobToClipboard(asset.file);
+        if (copiedImg) {
+          if (typeof showToast === 'function') {
+            showToast('이미지가 클립보드에 복사되었습니다! X·카톡 입력창에서 붙여넣기(Ctrl/Cmd+V)만 하세요 ✨');
+          }
+          return true;
+        }
+      }
+
+      // 3) 공통 폴백: 이미지 저장 + 문구/링크 클립보드 복사
+      triggerDownload(asset.dataUrl, asset.filename);
+      await copyTextToClipboard(`${shareText}\n${shareUrl}`);
+      if (typeof showToast === 'function') {
+        showToast(
+          isMobile
+            ? '인앱 브라우저 제한으로 이미지를 먼저 저장하고 문구를 복사했습니다! 공유할 앱에 바로 올려보세요 ✨'
+            : '결과 이미지(PNG)가 저장되었고 공유 문구도 복사되었습니다! ✨'
+        );
+      }
+      return true;
+    },
+
+    /**
      * 1) X(트위터) 공유
      * - macOS AirDrop/OS 공유 시트 팝업 없이 즉시 X 작성창(intent/tweet) 오픈!
-     * - 월드컵은 곡별 공유 링크(/r/{songId}.html)가 포함되어 1등 곡 앨범 커버 카드가 자동 노출됨
+     * - 월드컵은 /r/{songId}.html, 랭킹은 /s/{songId}.html?top=... 링크가 포함되어 전용 카드 + TOP 10 뷰어 연동
      */
     shareToX(resultContext) {
       const shareUrl = getShareUrl(resultContext);
@@ -363,7 +545,7 @@
     },
 
     /**
-     * 2) 카카오톡 공유 (Kakao JS SDK — 1등 곡 공식 앨범 자켓 + [나도 해보기] + [제작자 X ↗])
+     * 2) 카카오톡 공유 (Kakao JS SDK — 전용 1200x630 카드 + [TOP 10 보기/나도 해보기] + [제작자 X ↗])
      */
     async shareToKakao(resultContext, showToast) {
       const cfg = getConfig();
@@ -375,14 +557,15 @@
       const top = resultContext.topSong;
       const isWorldcup = resultContext.mode === 'worldcup';
       const danName = window.SongLinks.getDanName(top);
-      const coverUrl = window.SongLinks.getCoverUrl(top);
+      const topParam = !isWorldcup ? encodeTopRanking(resultContext.rankedList) : '';
+      const landingUrl = !isWorldcup && topParam ? `${normalizedHome}?top=${topParam}` : normalizedHome;
 
       const shareTitle = isWorldcup
         ? `🪪 당신은 「${danName}」 이네요~!`
-        : `🫧 내 리센느 최애곡 랭킹 1위: 「${top.title}」`;
+        : `👑 내 리센느 최애곡 랭킹 1위: 「${top.title}」`;
       const shareDesc = isWorldcup
         ? `리센느 ${resultContext.worldcup.bracketSize}강 최애곡 월드컵 1위 「${top.title}」! 나도 비공식 단원증 발급받아 보기`
-        : `TOP 3: ${resultContext.rankedList.slice(0, 3).map((r) => `${r.rank}위 ${r.song.title}`).join(' / ')}`;
+        : `TOP 5: ${resultContext.rankedList.slice(0, 5).map((r) => `${r.rank}위 ${r.song.title}`).join(' · ')} — 눌러서 TOP 10 전체 보기!`;
 
       if (cfg.kakaoJsKey && cfg.kakaoJsKey.trim() && window.Kakao) {
         try {
@@ -402,16 +585,16 @@
               imageWidth: 1200,
               imageHeight: 630,
               link: {
-                mobileWebUrl: normalizedHome,
-                webUrl: normalizedHome,
+                mobileWebUrl: landingUrl,
+                webUrl: landingUrl,
               },
             },
             buttons: [
               {
-                title: '나도 해보기',
+                title: isWorldcup ? '나도 해보기' : 'TOP 10 보기 · 나도 하기',
                 link: {
-                  mobileWebUrl: normalizedHome,
-                  webUrl: normalizedHome,
+                  mobileWebUrl: landingUrl,
+                  webUrl: landingUrl,
                 },
               },
               {

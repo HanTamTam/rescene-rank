@@ -157,6 +157,7 @@
       home: document.getElementById('view-home'),
       battle: document.getElementById('view-battle'),
       result: document.getElementById('view-result'),
+      shared: document.getElementById('view-shared-rank'),
     };
 
     Object.entries(views).forEach(([key, el]) => {
@@ -164,6 +165,14 @@
       el.classList.toggle('hidden', key !== nextView);
       el.classList.toggle('active', key === nextView);
     });
+
+    if (nextView !== 'shared' && window.location.search && window.location.search.includes('top=')) {
+      try {
+        window.history.replaceState({}, '', window.location.pathname);
+      } catch (err) {
+        // ignore history restrictions
+      }
+    }
 
     const headerHomeBtn = document.getElementById('btn-header-home');
     if (headerHomeBtn) {
@@ -681,6 +690,14 @@
     const topTheme = window.SongLinks.getAlbumTheme(topSong.album);
     updateAmbientOrbs(topTheme.primary, topTheme.secondary);
 
+    updateDirectShareButtonUi(state.lastResult);
+    const currentCtx = state.lastResult;
+    setTimeout(() => {
+      if (state.lastResult === currentCtx) {
+        window.ShareService.prewarmResultImage(currentCtx);
+      }
+    }, 350);
+
     // 기본 화면: 내 최애곡 랭킹 + 공유 + [전체 유저 랭킹 보기] 버튼 (전체 순위는 버튼 클릭 시 진입)
     setSorterResultSubView('personal');
     renderPersonalSorterPlaceholder(rankedList);
@@ -750,6 +767,13 @@
     if (backBar) backBar.classList.add('hidden');
 
     renderResultHero(topSong, `${wcResult.bracketSize}강 최애곡 월드컵 · 비공식 소속 판정`, 'worldcup');
+    updateDirectShareButtonUi(state.lastResult);
+    const currentCtx = state.lastResult;
+    setTimeout(() => {
+      if (state.lastResult === currentCtx) {
+        window.ShareService.prewarmResultImage(currentCtx);
+      }
+    }, 350);
     // 월드컵 결과는 1등(우승곡)만 표기하고 2등·4강 포디움 섹션은 숨김
     const personalSection = document.getElementById('personal-result-section');
     if (personalSection) {
@@ -1230,6 +1254,23 @@
       window.ShareService.shareByLink(state.lastResult, showToast);
     });
 
+    const directShareBtn = document.getElementById('btn-share-image-direct');
+    if (directShareBtn) {
+      directShareBtn.addEventListener('click', async () => {
+        if (!state.lastResult || directShareBtn.disabled) return;
+        const labelEl = document.getElementById('share-direct-label');
+        const prevText = labelEl ? labelEl.textContent : '';
+        directShareBtn.disabled = true;
+        if (labelEl) labelEl.textContent = '✨ 결과 이미지 준비 중...';
+        try {
+          await window.ShareService.shareResultImageDirectly(state.lastResult, showToast);
+        } finally {
+          directShareBtn.disabled = false;
+          if (labelEl && prevText) labelEl.textContent = prevText;
+        }
+      });
+    }
+
     document.getElementById('btn-download-png').addEventListener('click', async () => {
       if (!state.lastResult) return;
       try {
@@ -1284,10 +1325,205 @@
     window.highlightPlayer.subscribe(syncPlayerUi);
   }
 
+  function updateDirectShareButtonUi(resultContext) {
+    const labelEl = document.getElementById('share-direct-label');
+    const subEl = document.getElementById('share-direct-sub');
+    if (!labelEl || !subEl || !resultContext) return;
+
+    const isMobile = window.ShareService.isMobileTouchDevice();
+    const isWorldcup = resultContext.mode === 'worldcup';
+    const danName = isWorldcup ? window.SongLinks.getDanName(resultContext.topSong) : '';
+
+    if (isMobile) {
+      labelEl.textContent = isWorldcup
+        ? `📤 ${danName} 단원증 이미지 바로 공유하기`
+        : '📤 TOP 10 랭킹 이미지 바로 공유하기';
+      subEl.textContent = '갤러리 선택 없이 X · 카톡 · 인스타로 한 번에 첨부';
+    } else {
+      labelEl.textContent = isWorldcup
+        ? `📋 ${danName} 단원증 이미지 클립보드 복사`
+        : '📋 TOP 10 랭킹 이미지 클립보드 복사';
+      subEl.textContent = '파일 고를 필요 없이 X · 카톡 입력창에 바로 Ctrl/Cmd+V';
+    }
+  }
+
+  function renderSharedRankView(entries) {
+    const container = document.getElementById('shared-rank-container');
+    if (!container || !entries || entries.length === 0) return;
+
+    const topEntry = entries[0];
+    const topSong = topEntry.song;
+    const topTheme = window.SongLinks.getAlbumTheme(topSong.album);
+    const topCover = window.SongLinks.getCoverUrl(topSong);
+    const melonUrl = window.SongLinks.getMelonUrl(topSong);
+    const spotifyUrl = window.SongLinks.getSpotifyUrl(topSong);
+    const youtubeUrl = window.SongLinks.getYoutubeUrl(topSong);
+    const isFallback = window.highlightPlayer.isFallback(topSong);
+
+    updateAmbientOrbs(topTheme.primary, topTheme.secondary);
+
+    const previewBtnHtml = isFallback
+      ? `
+        <a
+          class="card-action-btn btn-preview yt-fallback"
+          data-action="yt-fallback"
+          data-song-id="${escapeHtml(topSong.id)}"
+          href="${escapeHtml(youtubeUrl)}"
+          target="_blank"
+          rel="noopener noreferrer"
+        >▶ 유튜브에서 듣기 ↗</a>
+      `
+      : `
+        <button
+          type="button"
+          class="card-action-btn btn-preview"
+          data-action="preview"
+          data-song-id="${escapeHtml(topSong.id)}"
+          id="btn-shared-top1-preview"
+        >▶ 1위 곡 하이라이트 미리듣기</button>
+      `;
+
+    const restRowsHtml = entries
+      .slice(1)
+      .map((entry) => {
+        const { rank, song } = entry;
+        const topClass = rank === 2 ? 'top-2' : rank === 3 ? 'top-3' : '';
+        const coverUrl = window.SongLinks.getCoverUrl(song);
+        return `
+          <div class="rank-row">
+            <div class="rank-row-left">
+              <div class="rank-num-badge ${topClass}">${rank}</div>
+              <img
+                class="rank-cover-img"
+                src="${escapeHtml(coverUrl)}"
+                alt="${escapeHtml(song.title)} 앨범 커버"
+                loading="lazy"
+                decoding="async"
+                onerror="this.onerror=null;this.src='watermark.png';"
+              />
+              <div class="rank-song-info">
+                <div class="rank-song-title-line">
+                  <span class="rank-song-title">${escapeHtml(song.title)}</span>
+                </div>
+                <div class="rank-song-sub">${renderAlbumBadge(song)}</div>
+              </div>
+            </div>
+            <div class="rank-row-right">
+              ${renderMiniStreamLinks(song)}
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+
+    container.innerHTML = `
+      <div class="shared-rank-card glass-panel">
+        <div class="shared-rank-header">
+          <span class="hero-eyebrow">SHARED SCENT RANK · 친구가 공유한 랭킹</span>
+          <h2 class="shared-rank-title">리센느 최애곡 TOP ${entries.length}</h2>
+          <p class="shared-rank-sub">친구의 리센느 취향을 확인하고, 나만의 최애곡 순위표도 만들어 보세요 ✨</p>
+        </div>
+
+        <div class="shared-top1-spotlight" style="--hero-grad:${topTheme.cardGrad};--hero-border:${topTheme.badgeBorder};">
+          <div class="shared-top1-badge">👑 친구의 영예의 1위</div>
+          <div class="shared-top1-main">
+            <img
+              class="shared-top1-cover"
+              src="${escapeHtml(topCover)}"
+              alt="${escapeHtml(topSong.title)} 앨범 커버"
+              onerror="this.onerror=null;this.src='watermark.png';"
+            />
+            <div class="shared-top1-info">
+              <div class="shared-top1-song">${escapeHtml(topSong.title)}</div>
+              <div class="shared-top1-meta">
+                ${renderAlbumBadge(topSong)}
+                <span>${escapeHtml(topTheme.scentKo)} · ${escapeHtml(topSong.releaseYear)}</span>
+              </div>
+              <div class="shared-top1-actions">
+                ${previewBtnHtml}
+                <a class="card-action-btn btn-melon" href="${escapeHtml(melonUrl)}" target="_blank" rel="noopener noreferrer">멜론 ↗</a>
+                <a class="card-action-btn btn-spotify" href="${escapeHtml(spotifyUrl)}" target="_blank" rel="noopener noreferrer">스포티파이 ↗</a>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        ${restRowsHtml ? `<div class="ranking-list-wrap">${restRowsHtml}</div>` : ''}
+
+        <div class="ranking-mist-banner is-revealed">
+          <div class="ranking-mist-title">🫧 리센느 노래에 하위권은 없습니다…</div>
+          <p class="ranking-mist-sub">11위 이하는 다 명곡이라 향기 속으로 생략되었습니다 ✨</p>
+        </div>
+
+        <div class="shared-cta-box">
+          <div class="shared-cta-grid">
+            <button type="button" class="primary-btn full-width" id="btn-shared-start-sorter">
+              <span>🫧 나도 내 최애곡 랭킹 만들기</span>
+              <span class="btn-arrow" aria-hidden="true">→</span>
+            </button>
+            <button type="button" class="primary-btn btn-alt full-width" id="btn-shared-start-worldcup">
+              <span>🏆 최애곡 월드컵 해보기</span>
+              <span class="btn-arrow" aria-hidden="true">→</span>
+            </button>
+          </div>
+          <button type="button" class="secondary-btn full-width" id="btn-shared-go-home">
+            <span>홈 화면으로 이동 (곡 필터 설정하기)</span>
+          </button>
+        </div>
+      </div>
+    `;
+
+    const previewBtn = container.querySelector('#btn-shared-top1-preview');
+    if (previewBtn) {
+      previewBtn.addEventListener('click', () => {
+        const res = window.highlightPlayer.toggle(topSong);
+        if (res === 'fallback') {
+          replacePreviewWithYoutubeLink(previewBtn, topSong);
+          showToast('유튜브에서 듣기 링크로 전환되었습니다. 버튼을 다시 눌러 유튜브에서 들어보세요.');
+        }
+      });
+    }
+
+    const startSorterBtn = container.querySelector('#btn-shared-start-sorter');
+    if (startSorterBtn) {
+      startSorterBtn.addEventListener('click', () => startSorter());
+    }
+    const startWcBtn = container.querySelector('#btn-shared-start-worldcup');
+    if (startWcBtn) {
+      startWcBtn.addEventListener('click', () => startWorldCup());
+    }
+    const goHomeBtn = container.querySelector('#btn-shared-go-home');
+    if (goHomeBtn) {
+      goHomeBtn.addEventListener('click', () => {
+        updateAmbientOrbs('#ff9eda', '#cab4ff');
+        switchView('home');
+      });
+    }
+
+    switchView('shared');
+  }
+
+  function checkSharedRankFromUrl() {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const topParam = params.get('top');
+      if (!topParam) return false;
+      const entries = window.ShareService.decodeTopRanking(topParam);
+      if (entries.length > 0) {
+        renderSharedRankView(entries);
+        return true;
+      }
+    } catch (err) {
+      console.warn('공유 랭킹 파라미터 해석 실패:', err);
+    }
+    return false;
+  }
+
   function init() {
     bindEvents();
     updatePoolUi();
     updateLiveStatusBadge(Boolean(window.statsService && window.statsService.isLiveFirebase));
+    checkSharedRankFromUrl();
   }
 
   if (document.readyState === 'loading') {
