@@ -269,9 +269,10 @@
       const duration = Math.max(5, Number(song.highlightDuration) || 25);
       this.durationSec = duration;
       this.playStartedAt = Date.now();
+      let highlightReachedAt = null;
 
       this._emit({
-        type: 'playing',
+        type: 'loading',
         songId: song.id,
         remainingSec: duration,
       });
@@ -282,25 +283,35 @@
           return;
         }
 
-        let elapsed = (Date.now() - this.playStartedAt) / 1000;
+        const totalWaited = (Date.now() - this.playStartedAt) / 1000;
+        let ytTime = null;
         if (this.player && typeof this.player.getCurrentTime === 'function') {
-          const ytTime = this.player.getCurrentTime();
-          if (typeof ytTime === 'number' && ytTime >= startSec) {
-            elapsed = ytTime - startSec;
-          }
+          const t = this.player.getCurrentTime();
+          if (typeof t === 'number' && !Number.isNaN(t)) ytTime = t;
         }
 
-        const remaining = Math.max(0, Math.ceil(duration - elapsed));
-        if (elapsed >= duration) {
-          this.stop();
-        } else {
-          this._emit({
-            type: 'tick',
-            songId: song.id,
-            remainingSec: remaining,
-          });
+        // 프리롤 광고 등(ytTime < startSec - 2)이 재생 중이면 본곡 구간 진입까지 카운트다운 보류
+        if (ytTime !== null && ytTime >= Math.max(0, startSec - 2)) {
+          if (highlightReachedAt === null) highlightReachedAt = Date.now();
+          const elapsed = Math.max(ytTime - startSec, (Date.now() - highlightReachedAt) / 1000);
+          const remaining = Math.max(0, Math.ceil(duration - elapsed));
+          if (elapsed >= duration) {
+            this.stop();
+          } else {
+            this._emit({
+              type: 'tick',
+              songId: song.id,
+              remainingSec: remaining,
+            });
+          }
+          return;
         }
-      }, 450);
+
+        // 안전장치: 45초 넘게 본곡 시작점에 못 도달하면 정지
+        if (totalWaited >= 45) {
+          this.stop();
+        }
+      }, 400);
     }
 
     _loadAndPlayYt(song) {
@@ -385,7 +396,8 @@
       this.stop();
 
       // 1순위: 광고 없는 공식 미리듣기 음원 (Apple Music .m4a)
-      if (this.hasValidPreviewUrl(song)) {
+      // 단, 특정 멤버 피처링 구간 지정(preferYoutube: true) 곡은 YouTube 지정 초(highlightStart)로 우선 재생
+      if (!song.preferYoutube && this.hasValidPreviewUrl(song)) {
         this._playViaAudio(song);
         return 'playing';
       }

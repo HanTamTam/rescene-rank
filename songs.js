@@ -763,6 +763,7 @@ window.SONGS = [
     releaseYear: '2025',
     tag: '미나미 Feat.',
     category: 'ost',
+    preferYoutube: true, // Apple Music 30초 미리듣기는 1절(남자 보컬)이라 유튜브 1:37 미나미 솔로 파트로 재생
     previewUrl: 'https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview211/v4/73/88/c1/7388c144-2529-d5ae-b143-736b432b6cfa/mzaf_17616488234650760342.plus.aac.p.m4a',
     youtubeId: '4PH3FgPboW4',
     highlightStart: 97, // 1:37 미나미 2절 솔로 파트 ('말해줘 먼저, 네 두 눈에 싹 다~')
