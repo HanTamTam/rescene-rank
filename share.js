@@ -325,6 +325,19 @@
     }
   }
 
+  async function copyImageBlobToClipboard(file) {
+    if (!file || typeof navigator === 'undefined' || !navigator.clipboard || !navigator.clipboard.write || typeof window.ClipboardItem === 'undefined') {
+      return false;
+    }
+    try {
+      const blob = new Blob([file], { type: 'image/png' });
+      await navigator.clipboard.write([new window.ClipboardItem({ 'image/png': blob })]);
+      return true;
+    } catch (err) {
+      return false;
+    }
+  }
+
   let lastGeneratedSharePayload = null;
 
   const ShareService = {
@@ -366,18 +379,19 @@
       } catch (err) {
         if (err && err.name === 'AbortError') return true;
         if (typeof showToast === 'function') {
-          showToast('이미지를 길게 눌러 저장한 뒤 인스타그램에 올려주세요.');
+          showToast('이미지를 길게 눌러 저장한 뒤 앱에서 첨부해 주세요.');
         }
         return false;
       }
     },
 
-    openImageModal(dataUrl, { title, desc, showInstagramBtn, canNativeShare = false }) {
+    openImageModal(dataUrl, { title, desc, showInstagramBtn = false, xIntentUrl = '', canNativeShare = false, nativeBtnLabel = '' }) {
       const modal = document.getElementById('image-modal');
       const img = document.getElementById('modal-preview-img');
       const titleEl = document.getElementById('image-modal-title');
       const descEl = document.getElementById('image-modal-desc');
       const igBtn = document.getElementById('btn-open-instagram');
+      const xBtn = document.getElementById('btn-open-x');
       const nativeShareBtn = document.getElementById('btn-native-share-img');
 
       if (!modal || !img) return;
@@ -387,8 +401,17 @@
       if (igBtn) {
         igBtn.classList.toggle('hidden', !showInstagramBtn);
       }
+      if (xBtn) {
+        if (xIntentUrl) {
+          xBtn.href = xIntentUrl;
+          xBtn.classList.remove('hidden');
+        } else {
+          xBtn.classList.add('hidden');
+        }
+      }
       if (nativeShareBtn) {
         nativeShareBtn.classList.toggle('hidden', !canNativeShare);
+        if (nativeBtnLabel) nativeShareBtn.textContent = nativeBtnLabel;
       }
       modal.classList.remove('hidden');
     },
@@ -399,13 +422,60 @@
     },
 
     /**
-     * 1) X(트위터) 공유
+     * 1) X(트위터) 공유 (이미지 함께 넘기기)
+     * - 모바일(Web Share Level 2 지원): PNG 이미지 파일 + 트윗 본문/링크를 OS 공유 시트에 바로 첨부 -> X 앱 선택 시 이미지+본문 동시 입력!
+     * - 데스크톱 / 미지원 웹뷰: PNG 이미지 클립보드 복사 + 자동 저장 후 x.com/intent/tweet 오픈 (열린 작성창에서 Cmd+V / Ctrl+V로 즉시 첨부!)
      */
-    shareToX(resultContext) {
+    async shareToX(resultContext, showToast) {
       const siteUrl = getSiteUrl();
-      const text = `${buildShareText(resultContext)}\n${siteUrl}`;
-      const intentUrl = `https://x.com/intent/tweet?text=${encodeURIComponent(text)}`;
-      window.open(intentUrl, '_blank', 'noopener,noreferrer');
+      const tweetText = `${buildShareText(resultContext)}\n${siteUrl}`;
+      const intentUrl = `https://x.com/intent/tweet?text=${encodeURIComponent(tweetText)}`;
+
+      try {
+        const dataUrl = await generateResultPng(resultContext);
+        const filename = `RESCENE_${resultContext.mode}_${Date.now()}.png`;
+        const pngFile = dataUrlToFile(dataUrl, filename);
+        lastGeneratedSharePayload = { file: pngFile, caption: tweetText, dataUrl, filename };
+
+        // 모바일 등 OS 공유 시트에 PNG 파일 직접 첨부 가능 시 바로 실행
+        if (canNativeShareFile(pngFile)) {
+          try {
+            await navigator.share({
+              files: [pngFile],
+              title: 'RESCENE(리센느) SCENT RANK',
+              text: tweetText,
+            });
+            return;
+          } catch (shareErr) {
+            if (shareErr && shareErr.name === 'AbortError') return;
+            // 비동기 지연(NotAllowedError) 시 모달의 1탭 이미지 공유 버튼으로 자연 폴백
+            this.openImageModal(dataUrl, {
+              title: 'X(트위터) 이미지 공유 준비 완료',
+              desc: '아래 버튼을 눌러 X 앱으로 결과 이미지와 문구를 한 번에 보내보세요!',
+              xIntentUrl: intentUrl,
+              canNativeShare: true,
+              nativeBtnLabel: '📤 X 앱으로 이미지+문구 바로 보내기',
+            });
+            return;
+          }
+        }
+
+        // PC 데스크톱: PNG 이미지를 클립보드에 복사 + 파일 저장 후 X 작성창 오픈
+        const imgCopied = await copyImageBlobToClipboard(pngFile);
+        triggerDownload(dataUrl, filename);
+        window.open(intentUrl, '_blank', 'noopener,noreferrer');
+
+        if (typeof showToast === 'function') {
+          showToast(
+            imgCopied
+              ? '결과 이미지가 복사 & 저장되었습니다! 열린 X 작성창에서 붙여넣기(Cmd+V / Ctrl+V) 해주세요.'
+              : '결과 이미지가 저장되었습니다! 열린 X 작성창에 이미지를 첨부해 보세요.'
+          );
+        }
+      } catch (err) {
+        console.error(err);
+        window.open(intentUrl, '_blank', 'noopener,noreferrer');
+      }
     },
 
     /**
@@ -437,7 +507,6 @@
             return;
           } catch (shareErr) {
             if (shareErr && shareErr.name === 'AbortError') return;
-            // NotAllowedError(비동기 지연 등) 시 아래 모달의 [📤 이미지 바로 보내기] 버튼으로 자연 폴백
           }
         }
 
@@ -450,6 +519,7 @@
             : '결과 이미지가 생성되었습니다! 아래 버튼으로 이미지를 보내거나 길게 눌러 저장한 뒤 인스타그램에 공유해 보세요.',
           showInstagramBtn: true,
           canNativeShare: canNativeShareFile(pngFile),
+          nativeBtnLabel: '📤 인스타 등 앱으로 이미지 바로 보내기',
         });
       } catch (err) {
         console.error(err);

@@ -1214,7 +1214,7 @@
     // 공유 버튼들
     document.getElementById('btn-share-x').addEventListener('click', () => {
       if (!state.lastResult) return;
-      window.ShareService.shareToX(state.lastResult);
+      window.ShareService.shareToX(state.lastResult, showToast);
     });
 
     document.getElementById('btn-share-ig').addEventListener('click', () => {
