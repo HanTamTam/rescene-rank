@@ -363,7 +363,10 @@
     async shareToKakao(resultContext, showToast) {
       const cfg = getConfig();
       const homeUrl = getSiteUrl();
-      const creatorXUrl = getCreatorXUrl();
+      const normalizedHome = homeUrl.endsWith('/') ? homeUrl : `${homeUrl}/`;
+      // 카카오 정책상 등록 도메인(https://hantamtam.github.io) 외부 도메인 버튼은 차단될 수 있어
+      // 동일 도메인 리다이렉트 페이지(/x.html -> https://x.com/gongmayhyup) 사용
+      const creatorRedirectUrl = `${normalizedHome}x.html`;
       const top = resultContext.topSong;
       const isWorldcup = resultContext.mode === 'worldcup';
       const danName = window.SongLinks.getDanName(top);
@@ -393,23 +396,23 @@
               description: shareDesc,
               imageUrl,
               link: {
-                mobileWebUrl: homeUrl,
-                webUrl: homeUrl,
+                mobileWebUrl: normalizedHome,
+                webUrl: normalizedHome,
               },
             },
             buttons: [
               {
                 title: '나도 해보기',
                 link: {
-                  mobileWebUrl: homeUrl,
-                  webUrl: homeUrl,
+                  mobileWebUrl: normalizedHome,
+                  webUrl: normalizedHome,
                 },
               },
               {
                 title: '제작자 X ↗',
                 link: {
-                  mobileWebUrl: creatorXUrl,
-                  webUrl: creatorXUrl,
+                  mobileWebUrl: creatorRedirectUrl,
+                  webUrl: creatorRedirectUrl,
                 },
               },
             ],
