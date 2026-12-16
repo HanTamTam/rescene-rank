@@ -32,4 +32,7 @@ window.APP_CONFIG = {
     worldcup: 'worldcup_stats',
     sorter: 'sorter_stats',
   },
+
+  // Kakao Developers JavaScript 키 (카카오톡 피드 공유용)
+  kakaoJsKey: 'b8fca841f0b8a5356c13e35f502c5309',
 };

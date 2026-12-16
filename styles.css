@@ -1569,10 +1569,10 @@ body[data-wc-round="2"] .battle-cover-wrap {
   box-shadow: 0 6px 16px rgba(20, 14, 30, 0.2);
 }
 
-.share-ig {
-  background: linear-gradient(135deg, #f58529 0%, #dd2a7b 52%, #8134af 100%);
-  color: #fff;
-  box-shadow: 0 6px 18px rgba(221, 42, 123, 0.24);
+.share-kakao {
+  background: linear-gradient(135deg, #fee500, #f5d300);
+  color: #191600;
+  box-shadow: 0 6px 16px rgba(235, 200, 0, 0.28);
 }
 
 .share-link {

@@ -1217,9 +1217,9 @@
       window.ShareService.shareToX(state.lastResult, showToast);
     });
 
-    document.getElementById('btn-share-ig').addEventListener('click', () => {
+    document.getElementById('btn-share-kakao').addEventListener('click', () => {
       if (!state.lastResult) return;
-      window.ShareService.shareToInstagram(state.lastResult, showToast);
+      window.ShareService.shareToKakao(state.lastResult, showToast);
     });
 
     document.getElementById('btn-share-link').addEventListener('click', () => {
@@ -1230,7 +1230,7 @@
     document.getElementById('btn-download-png').addEventListener('click', async () => {
       if (!state.lastResult) return;
       try {
-        await window.ShareService.saveResultImage(state.lastResult, { showModalAlways: false });
+        await window.ShareService.saveResultImage(state.lastResult);
         showToast('결과 이미지(PNG)가 저장되었습니다!');
       } catch (err) {
         console.error(err);
@@ -1261,20 +1261,6 @@
     document.getElementById('btn-switch-mode').addEventListener('click', () => {
       if (state.activeMode === 'sorter') startWorldCup();
       else startSorter();
-    });
-
-    // 이미지 미리보기 모달 내 네이티브 이미지 공유 & 닫기
-    const nativeShareImgBtn = document.getElementById('btn-native-share-img');
-    if (nativeShareImgBtn) {
-      nativeShareImgBtn.addEventListener('click', () => {
-        window.ShareService.triggerNativeImageShare(showToast);
-      });
-    }
-    const closeModal = () => window.ShareService.closeImageModal();
-    document.getElementById('btn-close-image-modal').addEventListener('click', closeModal);
-    document.getElementById('btn-close-modal-bottom').addEventListener('click', closeModal);
-    document.getElementById('image-modal').addEventListener('click', (e) => {
-      if (e.target.id === 'image-modal') closeModal();
     });
 
     // 라운드 전환 컷인 배너 클릭 시 즉시 닫기

@@ -1,9 +1,11 @@
 /**
  * 멀티 플랫폼 바이럴 공유 & 결과 이미지(PNG, html2canvas) 생성 모듈
- * - 결과 이미지 하단에 세련된 워터마크 (Made by X @gongmayhyup) 자동 포함
- * - X(트위터) 공유: intent/tweet으로 결과, #RESCENE #리센느, 앱 URL, 제작: @gongmayhyup 자동 입력
- * - 인스타그램 공유: PNG 즉시 저장 + @gongmayhyup 포함 추천 캡션 클립보드 복사 + 인스타 열기 안내
- * - 결과 링크 복사: 결과 문구와 링크를 클립보드에 즉시 복사 (어느 채팅방에나 붙여넣기 가능)
+ * - 모달 팝업 없이 깔끔하게 즉시 동작
+ * - 월드컵 공유 URL: 곡별 전용 정적 페이지(/r/{songId}.html)를 사용해 X·카톡 카드에
+ *   내 1등 곡 앨범 자켓과 '당신은 ○○○단 이네요~!'가 자동 표시되며, 클릭 시 홈으로 즉시 이동
+ * - X(트위터) 공유: 모바일은 OS 공유 시트에 PNG+문구 직접 첨부 / PC는 PNG 클립보드 복사+저장 후 X 작성창 오픈
+ * - 카카오톡 공유: Kakao JS SDK로 1등 곡 앨범 커버 카드 + [나도 해보기], [제작자 X ↗] 전송 (오류 시 링크 복사 폴백)
+ * - 결과 링크 복사: 결과 문구와 공유 링크를 클립보드에 즉시 복사
  */
 
 (function () {
@@ -24,9 +26,23 @@
     }
   }
 
+  /**
+   * 공유용 링크 반환
+   * - 월드컵: 곡별 OG 카드 페이지 (/r/{songId}.html) -> 1등 곡 앨범 이미지 카드 노출 + 클릭 시 홈 리다이렉트
+   * - 최애곡 랭킹: 홈 화면 루트 URL
+   */
+  function getShareUrl(resultContext) {
+    const base = getSiteUrl();
+    if (resultContext && resultContext.mode === 'worldcup' && resultContext.topSong) {
+      const normalized = base.endsWith('/') ? base : `${base}/`;
+      return `${normalized}r/${encodeURIComponent(resultContext.topSong.id)}.html`;
+    }
+    return base;
+  }
+
   function getCreatorHandle() {
     const cfg = getConfig();
-    return (cfg.creatorXHandle && cfg.creatorXHandle.trim()) || '@계정핸들';
+    return (cfg.creatorXHandle && cfg.creatorXHandle.trim()) || '@gongmayhyup';
   }
 
   function getCreatorXUrl() {
@@ -34,11 +50,6 @@
     if (cfg.creatorXUrl && cfg.creatorXUrl.trim()) return cfg.creatorXUrl.trim();
     const clean = getCreatorHandle().replace(/^@/, '');
     return `https://x.com/${clean}`;
-  }
-
-  function isInAppOrMobileWebView() {
-    const ua = navigator.userAgent || '';
-    return /KAKAOTALK|Instagram|Twitter|FBAN|FBAV|Line|NAVER|wv/i.test(ua);
   }
 
   function escapeHtml(str) {
@@ -95,14 +106,17 @@
             }
             const done = () => resolve();
             img.addEventListener('load', done, { once: true });
-            img.addEventListener('error', () => {
-              // 외부 커버 로드 실패 시 워터마크 엠블럼으로 안전 폴백
-              if (img.getAttribute('src') !== 'watermark.png') {
-                img.src = 'watermark.png';
-              } else {
-                done();
-              }
-            }, { once: true });
+            img.addEventListener(
+              'error',
+              () => {
+                if (img.getAttribute('src') !== 'watermark.png') {
+                  img.src = 'watermark.png';
+                } else {
+                  done();
+                }
+              },
+              { once: true }
+            );
             setTimeout(done, 4000);
           })
       )
@@ -185,7 +199,6 @@
           const rowCover = window.SongLinks.getCoverUrl(entry.song);
           const rowTheme = window.SongLinks.getAlbumTheme(entry.song.album);
 
-          // 1등은 왕관 + 큰 앨범 자켓 + 골드-핑크 스포트라이트 행으로 확 도드라지게 강조
           if (idx === 0) {
             return `
               <div class="poster-row is-rank-1">
@@ -266,37 +279,6 @@
     }
   }
 
-  function buildShareText(resultContext) {
-    const handle = getCreatorHandle();
-    const top = resultContext.topSong;
-
-    if (resultContext.mode === 'sorter') {
-      const top3 = resultContext.rankedList
-        .slice(0, 3)
-        .map((r) => `${r.rank}위 ${r.song.title}`)
-        .join(' / ');
-      return `🫧 내 리센느(RESCENE) 최애곡 랭킹 1위는 「${top.title}」!\nTOP 3: ${top3}\n\n#RESCENE #리센느 #리마인\n제작: ${handle}`;
-    }
-
-    const wc = resultContext.worldcup;
-    const danName = window.SongLinks.getDanName(top);
-    return `🪪 리센느(RESCENE) ${wc.bracketSize}강 최애곡 월드컵\n「${danName}」 비공식 단원증 발급 완료~! ✨\n당신은 ${danName} 이네요~!\n\n#RESCENE #리센느 #리마인 #${danName}\n제작: ${handle}`;
-  }
-
-  function buildInstagramCaption(resultContext) {
-    const handle = getCreatorHandle();
-    const top = resultContext.topSong;
-    const siteUrl = getSiteUrl();
-
-    if (resultContext.mode === 'worldcup') {
-      const wc = resultContext.worldcup;
-      const danName = window.SongLinks.getDanName(top);
-      return `🪪 리센느(RESCENE) ${wc.bracketSize}강 최애곡 월드컵\n「${danName}」 비공식 단원증 발급 완료~! 🫧\n당신은 ${danName} 이네요~! (${top.title})\n\n👉 나도 해보기: ${siteUrl}\n#RESCENE #리센느 #리마인 #${danName} #리센느최애곡월드컵\n제작: X ${handle}`;
-    }
-
-    return `✨ 나의 리센느(RESCENE) 최애곡 랭킹 1위는 「${top.title}」 (${top.album}) 🫧\n당신의 최애 리센느 곡은 무엇인가요?\n\n👉 나도 해보기: ${siteUrl}\n#RESCENE #리센느 #리마인 #리센느최애곡랭킹\n제작: X ${handle}`;
-  }
-
   function dataUrlToFile(dataUrl, filename) {
     try {
       const parts = dataUrl.split(',');
@@ -338,106 +320,46 @@
     }
   }
 
-  let lastGeneratedSharePayload = null;
+  function buildShareText(resultContext) {
+    const handle = getCreatorHandle();
+    const top = resultContext.topSong;
+
+    if (resultContext.mode === 'sorter') {
+      const top3 = resultContext.rankedList
+        .slice(0, 3)
+        .map((r) => `${r.rank}위 ${r.song.title}`)
+        .join(' / ');
+      return `🫧 내 리센느(RESCENE) 최애곡 랭킹 1위는 「${top.title}」!\nTOP 3: ${top3}\n\n#RESCENE #리센느 #리마인\n제작: ${handle}`;
+    }
+
+    const wc = resultContext.worldcup;
+    const danName = window.SongLinks.getDanName(top);
+    return `🪪 리센느(RESCENE) ${wc.bracketSize}강 최애곡 월드컵\n「${danName}」 비공식 단원증 발급 완료~! ✨\n당신은 ${danName} 이네요~!\n\n#RESCENE #리센느 #리마인 #${danName}\n제작: ${handle}`;
+  }
 
   const ShareService = {
-    async saveResultImage(resultContext, { showModalAlways = false, showInstagramBtn = false, modalTitle, modalDesc } = {}) {
+    async saveResultImage(resultContext) {
       const dataUrl = await generateResultPng(resultContext);
       const filename = `RESCENE_${resultContext.mode}_${Date.now()}.png`;
-      const pngFile = dataUrlToFile(dataUrl, filename);
-      const caption = buildInstagramCaption(resultContext);
-      lastGeneratedSharePayload = { file: pngFile, caption, dataUrl, filename };
-
       triggerDownload(dataUrl, filename);
-
-      if (showModalAlways || isInAppOrMobileWebView()) {
-        this.openImageModal(dataUrl, {
-          title: modalTitle || '결과 이미지가 준비되었습니다',
-          desc:
-            modalDesc ||
-            '자동 저장이 되지 않는 인앱 브라우저에서는 아래 이미지를 길게 눌러 앨범에 저장해 주세요.',
-          showInstagramBtn,
-          canNativeShare: canNativeShareFile(pngFile),
-        });
-      }
-
       return dataUrl;
     },
 
-    async triggerNativeImageShare(showToast) {
-      if (!lastGeneratedSharePayload || !lastGeneratedSharePayload.file) return false;
-      const { file, caption } = lastGeneratedSharePayload;
-      if (!canNativeShareFile(file)) return false;
-
-      try {
-        await navigator.share({
-          files: [file],
-          title: 'RESCENE(리센느) SCENT RANK',
-          text: caption,
-        });
-        return true;
-      } catch (err) {
-        if (err && err.name === 'AbortError') return true;
-        if (typeof showToast === 'function') {
-          showToast('이미지를 길게 눌러 저장한 뒤 앱에서 첨부해 주세요.');
-        }
-        return false;
-      }
-    },
-
-    openImageModal(dataUrl, { title, desc, showInstagramBtn = false, xIntentUrl = '', canNativeShare = false, nativeBtnLabel = '' }) {
-      const modal = document.getElementById('image-modal');
-      const img = document.getElementById('modal-preview-img');
-      const titleEl = document.getElementById('image-modal-title');
-      const descEl = document.getElementById('image-modal-desc');
-      const igBtn = document.getElementById('btn-open-instagram');
-      const xBtn = document.getElementById('btn-open-x');
-      const nativeShareBtn = document.getElementById('btn-native-share-img');
-
-      if (!modal || !img) return;
-      img.src = dataUrl;
-      if (titleEl) titleEl.textContent = title || '결과 이미지 저장';
-      if (descEl) descEl.textContent = desc || '';
-      if (igBtn) {
-        igBtn.classList.toggle('hidden', !showInstagramBtn);
-      }
-      if (xBtn) {
-        if (xIntentUrl) {
-          xBtn.href = xIntentUrl;
-          xBtn.classList.remove('hidden');
-        } else {
-          xBtn.classList.add('hidden');
-        }
-      }
-      if (nativeShareBtn) {
-        nativeShareBtn.classList.toggle('hidden', !canNativeShare);
-        if (nativeBtnLabel) nativeShareBtn.textContent = nativeBtnLabel;
-      }
-      modal.classList.remove('hidden');
-    },
-
-    closeImageModal() {
-      const modal = document.getElementById('image-modal');
-      if (modal) modal.classList.add('hidden');
-    },
-
     /**
-     * 1) X(트위터) 공유 (이미지 함께 넘기기)
-     * - 모바일(Web Share Level 2 지원): PNG 이미지 파일 + 트윗 본문/링크를 OS 공유 시트에 바로 첨부 -> X 앱 선택 시 이미지+본문 동시 입력!
-     * - 데스크톱 / 미지원 웹뷰: PNG 이미지 클립보드 복사 + 자동 저장 후 x.com/intent/tweet 오픈 (열린 작성창에서 Cmd+V / Ctrl+V로 즉시 첨부!)
+     * 1) X(트위터) 공유 (모달 없이 깔끔하게)
+     * - 모바일: OS 공유 시트에 PNG + 트윗 문구 + 곡별 공유 링크(/r/{id}.html) 첨부
+     * - PC: PNG 이미지 클립보드 복사 + 자동 저장 후 x.com/intent/tweet 바로 오픈
      */
     async shareToX(resultContext, showToast) {
-      const siteUrl = getSiteUrl();
-      const tweetText = `${buildShareText(resultContext)}\n${siteUrl}`;
+      const shareUrl = getShareUrl(resultContext);
+      const tweetText = `${buildShareText(resultContext)}\n${shareUrl}`;
       const intentUrl = `https://x.com/intent/tweet?text=${encodeURIComponent(tweetText)}`;
 
       try {
         const dataUrl = await generateResultPng(resultContext);
         const filename = `RESCENE_${resultContext.mode}_${Date.now()}.png`;
         const pngFile = dataUrlToFile(dataUrl, filename);
-        lastGeneratedSharePayload = { file: pngFile, caption: tweetText, dataUrl, filename };
 
-        // 모바일 등 OS 공유 시트에 PNG 파일 직접 첨부 가능 시 바로 실행
         if (canNativeShareFile(pngFile)) {
           try {
             await navigator.share({
@@ -448,19 +370,9 @@
             return;
           } catch (shareErr) {
             if (shareErr && shareErr.name === 'AbortError') return;
-            // 비동기 지연(NotAllowedError) 시 모달의 1탭 이미지 공유 버튼으로 자연 폴백
-            this.openImageModal(dataUrl, {
-              title: 'X(트위터) 이미지 공유 준비 완료',
-              desc: '아래 버튼을 눌러 X 앱으로 결과 이미지와 문구를 한 번에 보내보세요!',
-              xIntentUrl: intentUrl,
-              canNativeShare: true,
-              nativeBtnLabel: '📤 X 앱으로 이미지+문구 바로 보내기',
-            });
-            return;
           }
         }
 
-        // PC 데스크톱: PNG 이미지를 클립보드에 복사 + 파일 저장 후 X 작성창 오픈
         const imgCopied = await copyImageBlobToClipboard(pngFile);
         triggerDownload(dataUrl, filename);
         window.open(intentUrl, '_blank', 'noopener,noreferrer');
@@ -468,7 +380,7 @@
         if (typeof showToast === 'function') {
           showToast(
             imgCopied
-              ? '결과 이미지가 복사 & 저장되었습니다! 열린 X 작성창에서 붙여넣기(Cmd+V / Ctrl+V) 해주세요.'
+              ? '결과 이미지가 복사 & 저장되었습니다! 열린 X 작성창에서 Cmd+V / Ctrl+V로 붙여넣어 보세요.'
               : '결과 이미지가 저장되었습니다! 열린 X 작성창에 이미지를 첨부해 보세요.'
           );
         }
@@ -479,72 +391,83 @@
     },
 
     /**
-     * 2) 인스타그램 공유
-     * - 모바일(iOS Safari / Android Chrome 등 Web Share Level 2 지원): PNG 이미지 파일 + 추천 캡션을 공유 시트에 바로 첨부!
-     * - 데스크톱 / 파일 공유 미지원 웹뷰: PNG 즉시 저장 + 캡션 복사 + 이미지 미리보기 모달(원클릭 재공유/인스타 열기) 제공
+     * 2) 카카오톡 공유 (Kakao JS SDK — 1등 곡 공식 앨범 자켓 + [나도 해보기] + [제작자 X ↗])
      */
-    async shareToInstagram(resultContext, showToast) {
-      const caption = buildInstagramCaption(resultContext);
-      const copied = await copyTextToClipboard(caption);
+    async shareToKakao(resultContext, showToast) {
+      const cfg = getConfig();
+      const homeUrl = getSiteUrl();
+      const creatorXUrl = getCreatorXUrl();
+      const top = resultContext.topSong;
+      const isWorldcup = resultContext.mode === 'worldcup';
+      const danName = window.SongLinks.getDanName(top);
+      const coverUrl = window.SongLinks.getCoverUrl(top);
 
-      try {
-        const dataUrl = await generateResultPng(resultContext);
-        const filename = `RESCENE_${resultContext.mode}_${Date.now()}.png`;
-        const pngFile = dataUrlToFile(dataUrl, filename);
-        lastGeneratedSharePayload = { file: pngFile, caption, dataUrl, filename };
+      const shareTitle = isWorldcup
+        ? `🪪 당신은 「${danName}」 이네요~!`
+        : `🫧 내 리센느 최애곡 랭킹 1위: 「${top.title}」`;
+      const shareDesc = isWorldcup
+        ? `리센느 ${resultContext.worldcup.bracketSize}강 최애곡 월드컵 1위 「${top.title}」! 나도 비공식 단원증 발급받아 보기`
+        : `TOP 3: ${resultContext.rankedList.slice(0, 3).map((r) => `${r.rank}위 ${r.song.title}`).join(' / ')}`;
 
-        // 모바일 등 OS 공유 시트에 PNG 이미지 파일 직접 첨부가 가능한 경우 즉시 실행
-        if (canNativeShareFile(pngFile)) {
-          try {
-            await navigator.share({
-              files: [pngFile],
-              title: 'RESCENE(리센느) SCENT RANK',
-              text: caption,
-            });
-            if (typeof showToast === 'function' && copied) {
-              showToast('추천 캡션도 클립보드에 복사되었습니다! 인스타에서 바로 붙여넣기 해보세요.');
-            }
-            return;
-          } catch (shareErr) {
-            if (shareErr && shareErr.name === 'AbortError') return;
+      if (cfg.kakaoJsKey && cfg.kakaoJsKey.trim() && window.Kakao) {
+        try {
+          if (!window.Kakao.isInitialized()) {
+            window.Kakao.init(cfg.kakaoJsKey.trim());
           }
+          const imageUrl =
+            coverUrl && coverUrl.startsWith('https://')
+              ? coverUrl
+              : new URL('kakao.png', homeUrl).href;
+
+          window.Kakao.Share.sendDefault({
+            objectType: 'feed',
+            content: {
+              title: shareTitle,
+              description: shareDesc,
+              imageUrl,
+              link: {
+                mobileWebUrl: homeUrl,
+                webUrl: homeUrl,
+              },
+            },
+            buttons: [
+              {
+                title: '나도 해보기',
+                link: {
+                  mobileWebUrl: homeUrl,
+                  webUrl: homeUrl,
+                },
+              },
+              {
+                title: '제작자 X ↗',
+                link: {
+                  mobileWebUrl: creatorXUrl,
+                  webUrl: creatorXUrl,
+                },
+              },
+            ],
+          });
+          return;
+        } catch (err) {
+          console.warn('Kakao SDK 공유 실패, 링크 복사로 폴백합니다:', err);
         }
-
-        // 데스크톱 또는 파일 공유 미지원 환경: PNG 자동 저장 + 모달 안내
-        triggerDownload(dataUrl, filename);
-        this.openImageModal(dataUrl, {
-          title: '인스타그램 공유 준비 완료',
-          desc: copied
-            ? '결과 이미지 저장과 추천 캡션 복사가 완료되었습니다! 모바일에서는 아래 버튼으로 인스타에 이미지를 바로 보내거나, 이미지를 길게 눌러 저장해 주세요.'
-            : '결과 이미지가 생성되었습니다! 아래 버튼으로 이미지를 보내거나 길게 눌러 저장한 뒤 인스타그램에 공유해 보세요.',
-          showInstagramBtn: true,
-          canNativeShare: canNativeShareFile(pngFile),
-          nativeBtnLabel: '📤 인스타 등 앱으로 이미지 바로 보내기',
-        });
-      } catch (err) {
-        console.error(err);
       }
 
-      if (typeof showToast === 'function') {
-        showToast(
-          copied
-            ? '결과 이미지 저장 & 추천 캡션 복사 완료! 인스타그램에 공유해 보세요.'
-            : '결과 이미지가 저장되었습니다. 인스타그램에 공유해 보세요!'
-        );
-      }
+      // 폴백: 문구 + 링크 즉시 복사
+      await this.shareByLink(resultContext, showToast);
     },
 
     /**
-     * 3) 결과 링크 + 문구 복사 (채팅방·SNS 어디든 붙여넣기 공유)
+     * 3) 결과 링크 + 문구 복사
      */
     async shareByLink(resultContext, showToast) {
-      const siteUrl = getSiteUrl();
-      const sharePayload = `${buildShareText(resultContext)}\n\n👉 나도 해보기: ${siteUrl}`;
+      const shareUrl = getShareUrl(resultContext);
+      const sharePayload = `${buildShareText(resultContext)}\n\n👉 나도 해보기: ${shareUrl}`;
       const copied = await copyTextToClipboard(sharePayload);
 
       if (copied) {
         if (typeof showToast === 'function') {
-          showToast('결과 문구와 링크가 복사되었습니다! 원하는 곳에 붙여넣어 공유해 보세요.');
+          showToast('결과 문구와 링크가 복사되었습니다! 원하는 채팅방에 붙여넣어 공유해 보세요.');
         }
         return;
       }
@@ -554,7 +477,7 @@
           await navigator.share({
             title: 'RESCENE(리센느) SCENT RANK',
             text: buildShareText(resultContext),
-            url: siteUrl,
+            url: shareUrl,
           });
           return;
         } catch (err) {
