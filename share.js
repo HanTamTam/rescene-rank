@@ -384,8 +384,9 @@
           if (!window.Kakao.isInitialized()) {
             window.Kakao.init(cfg.kakaoJsKey.trim());
           }
-          const imageUrl =
-            coverUrl && coverUrl.startsWith('https://')
+          const cardImageUrl = isWorldcup
+            ? `${normalizedHome}cards/${encodeURIComponent(top.id)}.jpg`
+            : coverUrl && coverUrl.startsWith('https://')
               ? coverUrl
               : new URL('kakao.png', homeUrl).href;
 
@@ -394,7 +395,7 @@
             content: {
               title: shareTitle,
               description: shareDesc,
-              imageUrl,
+              imageUrl: cardImageUrl,
               link: {
                 mobileWebUrl: normalizedHome,
                 webUrl: normalizedHome,
