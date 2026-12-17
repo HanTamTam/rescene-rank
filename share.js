@@ -389,7 +389,7 @@
         .join(' · ');
       if (fourFive) lines.push(fourFive);
 
-      return `🫧 내 리센느(RESCENE) 최애곡 랭킹 완성!\n${lines.join('\n')}\n\n👇 내 TOP 10 전체 보기 & 나도 해보기\n#RESCENE #리센느 #리마인\n제작: ${handle}`;
+      return `🫧 내 리센느(RESCENE) 최애곡 랭킹 완성!\n${lines.join('\n')}\n\n#RESCENE #리센느 #리마인\n제작: ${handle}\n\n👇 내 TOP 10 전체 보기 & 나도 해보기`;
     }
 
     const wc = resultContext.worldcup;
@@ -623,7 +623,10 @@
      */
     async shareByLink(resultContext, showToast) {
       const shareUrl = getShareUrl(resultContext);
-      const sharePayload = `${buildShareText(resultContext)}\n\n👉 나도 해보기: ${shareUrl}`;
+      const sharePayload =
+        resultContext.mode === 'sorter'
+          ? `${buildShareText(resultContext)}\n${shareUrl}`
+          : `${buildShareText(resultContext)}\n\n👉 나도 해보기: ${shareUrl}`;
       const copied = await copyTextToClipboard(sharePayload);
 
       if (copied) {
