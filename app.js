@@ -473,7 +473,7 @@
 
       modeBadge.textContent = '최애곡 랭킹 만들기';
       modeBadge.classList.remove('badge-alt');
-      roundLabel.textContent = `비교 #${match.battleNumber}`;
+      roundLabel.textContent = `갤로핑 비교 #${match.battleNumber}`;
       helperText.textContent = '더 마음에 드는 곡의 카드를 눌러 선택하세요';
     } else {
       match = state.worldcupEngine.getCurrentMatch();
