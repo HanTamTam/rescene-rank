@@ -838,6 +838,27 @@ window.SONGS = [
     mockSorterAvgRank: 14.6,
     mockSorterCount: 110,
   },
+  {
+    id: 'my-love-is-enough',
+    title: '내 사랑은 널 가지지 않아도 부족하지 않아',
+    danName: '부족하지않아단',
+    artistQueryKo: '리브 리센느',
+    artistQueryEn: 'LIV Even If I Cant Have You My Love Is Enough',
+    album: 'OST · Collab',
+    coverUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/a3/1c/43/a31c43fd-1e41-6a8a-eae3-eb2d89dabc0d/888618472446.jpg/600x600bb.jpg',
+    releaseYear: '2026',
+    tag: '리브 Solo OST',
+    category: 'ost',
+    youtubeId: 'Xp4pWFGgV_8',
+    previewUrl: 'https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview221/v4/66/6e/f1/666ef198-a081-4efc-b785-e91932703530/mzaf_8692555422673395536.plus.aac.p.m4a',
+    highlightStart: 58,
+    highlightDuration: 25,
+    melonSongId: '601638718',
+    spotifyTrackId: '',
+    mockWorldcupWins: 56,
+    mockSorterAvgRank: 11.4,
+    mockSorterCount: 110,
+  },
 ];
 
 /**
