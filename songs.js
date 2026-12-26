@@ -859,6 +859,27 @@ window.SONGS = [
     mockSorterAvgRank: 11.4,
     mockSorterCount: 110,
   },
+  {
+    id: 'farewell-for-myself',
+    title: '날 위한 이별',
+    danName: '날위한이별단',
+    artistQueryKo: '미나미 of RESCENE',
+    artistQueryEn: 'MINAMI Farewall For Myself',
+    album: 'OST · Collab',
+    coverUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/ce/62/1d/ce621ddd-ff21-2300-7f74-cdefec17d1f6/FrontCoverImage_1.jpg/600x600bb.jpg',
+    releaseYear: '2026',
+    tag: '미나미 · 놀면 뭐하니?',
+    category: 'ost',
+    previewUrl: 'https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview211/v4/7f/97/c6/7f97c691-9e81-38e1-9472-7a524e2d4d35/mzaf_4471645429738797340.plus.aac.p.m4a',
+    youtubeId: '9JDNRo4SbFg',
+    highlightStart: 58,
+    highlightDuration: 25,
+    melonSongId: '604375371',
+    spotifyTrackId: '4frb7q3aj4TRu8KsijIziz',
+    mockWorldcupWins: 62,
+    mockSorterAvgRank: 10.6,
+    mockSorterCount: 110,
+  },
 ];
 
 /**
